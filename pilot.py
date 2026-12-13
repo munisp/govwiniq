@@ -4,7 +4,7 @@ import tempfile, os, sys, datetime as dt, uuid
 from pathlib import Path
 
 
-def exercise(directory):
+def exercise(directory, volumes=False):
     if any(
         os.getenv(k)
         for k in (
@@ -138,6 +138,29 @@ def exercise(directory):
             quality="4",
             rationale="Names a deliverable and review procedure",
         )
+    if volumes:
+        act(
+            "publication",
+            company="Example Health Systems • Synthetic exercise",
+            contact="Proposal director, Example Health Systems (illustrative bidder)",
+            summary="The agency needs to explain how each reported encounter contributes to the totals used for oversight. We propose a reconciliation service that traces an encounter from receipt through validation to disposition. An agency reviewer can reproduce each batch total and see the reason for every exception before accepting a file.",
+            management="The program director will hold a weekly decision meeting with the agency product owner. The data lead will own control totals and exception resolution. The integration lead will maintain exchange profiles, test cases and release records. During transition, the delivery lead will pair each operator with an agency counterpart and record which duties have passed independent verification. A missed reconciliation will pause release of the affected batch until the agency resolves the discrepancy.",
+            terms="Illustrative fixed price in USD for the work described in this exercise. The schedule includes labor, verification and handover. The proposed offer remains valid for 60 days from the submission deadline. We propose payment of 20% on approval of the baseline, 50% on successful exchange testing and 30% on signed handover. Buyer and bidder must agree any change to scope and acceptance criteria before additional work begins.",
+            acceptance="At kickoff, the agency and data lead will select representative files and agree expected counts. In a controlled test, the integration lead will introduce a duplicate, an invalid code and a missing identifier. The test passes when every input has one disposition, the exception log identifies the reason for each rejection and replay produces identical totals. The agency will receive the signed test record, versioned rules and a guide for repeating the exercise.",
+            instructions="Simulation. Three volumes, crosswalk and workbook. No real buyer, forms or certifications.",
+            architecture="Encounter files\nFHIR mapping\nControl totals\nAgency review",
+            volumes="Technical,Technical,Business",
+            confirmed="yes",
+        )
+        act(
+            "sign",
+            review="Checked simulated requirements and external documents",
+            release="yes",
+        )
+        with c.get("/volumes/" + key + "?rev=" + str(state["rev"])) as res:
+            if res.status_code != 200:
+                raise RuntimeError("Release blocked")
+            return res.get_data()
     act("sign", review="Synthetic review completed against amendment A1")
     r = next(x for x in state["rows"] if x["id"] == key)
     with c.get("/packet/" + key + "?digest=" + r["digest"]) as result:
@@ -157,7 +180,7 @@ def exercise(directory):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        result = exercise(tmp)
+        result = exercise(tmp, "--volumes" in sys.argv)
         if len(sys.argv) > 1:
             with open(sys.argv[1], "xb") as f:
                 f.write(result)

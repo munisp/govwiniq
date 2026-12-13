@@ -3,7 +3,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from flask import Flask, request, jsonify, send_from_directory, abort
 import domain as d
-import feeds
+import feeds, discovery, studio
 import advisor, models
 import ops, integrations, packet, capture, stream, watchlist
 from flask import send_file
@@ -57,6 +57,7 @@ with db() as q:
     stream.init(q)
     watchlist.init(q)
     advisor.init(q)
+    discovery.init(q)
 
 
 @app.before_request
@@ -134,6 +135,15 @@ def today():
     return dt.datetime.now(dt.timezone.utc).date()
 
 
+discovery.install(
+    app,
+    db,
+    lambda: identity(),
+    today,
+    lambda: os.getenv("REQUIRE_PAYMENT", "1" if issuer else "0") == "1",
+)
+
+
 def change(tenant, actor, action=None, p=None, rev=None, key=None):
     with db() as q:
         q(
@@ -170,7 +180,12 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                         )
                     ):
                         return s, n
-                    if action == "ocds" and p.get("_scheduled") and issuer and not billing.valid(q, tenant):
+                    if (
+                        action == "ocds"
+                        and p.get("_scheduled")
+                        and issuer
+                        and not billing.valid(q, tenant)
+                    ):
                         raise ValueError("Inactive subscription")
                     p = {**p, "_actor": actor}
                     if issuer and action in ["evaluate", "review", "sign"]:
@@ -181,8 +196,101 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                             abort(403)
                     if action == "evidence" and p.get("assistance"):
                         p["_origin"] = advisor.provenance(q, tenant, actor, p, n)
-                    d.apply(s, action, p, today())
-                    if action in ["evidence"]:
+                    if action in ("sign", "decision") and p.get("choice") != "No bid":
+                        item = next((x for x in s["items"] if x["id"] == p["id"]), None)
+                        if item and not discovery.current(q, tenant, item):
+                            raise ValueError(
+                                "Notice changed. Review the latest documents and record a new version."
+                            )
+                    if action in ("new", "amend") and p.get("documents"):
+                        if p.get("hit"):
+                            p["_market"] = [p["hit"], p["version"]]
+                            if not discovery.current(
+                                q, tenant, dict(market_source=p["_market"])
+                            ):
+                                raise ValueError(
+                                    "Refresh the search and review the new notice"
+                                )
+                        refs = p["documents"].split(",")
+                        if len(refs) > 20 or not all(
+                            q(
+                                "SELECT 1 FROM bid_docs WHERE tenant=? AND id=?",
+                                (tenant, k),
+                            ).fetchone()
+                            for k in refs
+                        ):
+                            raise ValueError("Check original documents")
+                        p["_docs"] = refs
+                    if action == "publication":
+                        import re
+
+                        files = json.loads(p.get("attachments", "[]"))
+                        if not isinstance(files, list) or len(files) > 12:
+                            raise ValueError("Check PDF annexes")
+                        seen = set()
+                        for file in files:
+                            if (
+                                not isinstance(file, dict)
+                                or not isinstance(file.get("name"), str)
+                                or not re.fullmatch(
+                                    r"[a-zA-Z0-9][a-zA-Z0-9_ .-]{0,85}\.pdf",
+                                    file["name"],
+                                    re.I,
+                                )
+                                or file["name"].lower() in seen
+                            ):
+                                raise ValueError("Use distinct plain PDF filenames")
+                            seen.add(file["name"].lower())
+                            if (
+                                not isinstance(file.get("key"), str)
+                                or not q(
+                                    "SELECT 1 FROM bid_docs WHERE tenant=? AND id=? AND ext='pdf'",
+                                    (tenant, file["key"]),
+                                ).fetchone()
+                            ):
+                                raise ValueError("Unavailable PDF annex")
+                        p["_attachments"] = files
+                    if action == "compose":
+                        pairs = json.loads(p["jobs"])
+                        if not isinstance(pairs, dict) or not 1 <= len(pairs) <= 100:
+                            raise ValueError("Select drafts")
+                        item = next((x for x in s["items"] if x["id"] == p["id"]), None)
+                        if not item:
+                            raise ValueError("Missing pursuit")
+                        for number, jid in pairs.items():
+                            if not isinstance(jid, str) or not 1 <= int(number) <= len(
+                                item["req"]
+                            ):
+                                raise ValueError("Invalid draft")
+                            x = item["req"][int(number) - 1]
+                            if x.get("response"):
+                                raise ValueError("Existing response protected")
+                            row = q(
+                                "SELECT result FROM assistance WHERE tenant=? AND actor=? AND id=? AND state='review'",
+                                (tenant, actor, jid),
+                            ).fetchone()
+                            if not row:
+                                raise ValueError("Draft unavailable")
+                            draft = json.loads(row[0])
+                            fields = dict(
+                                id=p["id"],
+                                number=number,
+                                assistance=jid,
+                                response=draft["answer"],
+                                owner=studio.expert(x["body"])["role"],
+                                proof=" | ".join(
+                                    c["source"] + " · " + c["quote"]
+                                    for c in draft["citations"]
+                                )[:3000],
+                                _actor=actor,
+                            )
+                            fields["_origin"] = advisor.provenance(
+                                q, tenant, actor, fields, n
+                            )
+                            d.apply(s, "evidence", fields, today())
+                    else:
+                        d.apply(s, action, p, today())
+                    if action in ["evidence", "compose", "publication"]:
                         row = next(r for r in s["items"] if r["id"] == p["id"])
                         if actor not in row.setdefault("authors", []):
                             row["authors"].append(actor)
@@ -337,6 +445,51 @@ def packet_download(subject):
     return res
 
 
+@app.get("/volumes/<subject>")
+def external_volumes(subject):
+    tenant, actor, roles = identity()
+    if not set(roles) & {"operator", "admin"}:
+        abort(403)
+    with db() as q:
+        if os.getenv(
+            "REQUIRE_PAYMENT", "1" if issuer else "0"
+        ) == "1" and not billing.valid(q, tenant):
+            abort(402)
+        row = q("SELECT rev,body FROM spaces WHERE tenant=?", (tenant,)).fetchone()
+    if not row:
+        abort(404)
+    item = next((x for x in json.loads(row[1])["items"] if x["id"] == subject), None)
+    if not item:
+        abort(404)
+    preview = request.args.get("preview") == "1"
+    if str(row[0]) != request.args.get("rev"):
+        abort(409)
+    annexes = []
+    with db() as q:
+        if not preview and not discovery.current(q, tenant, item):
+            abort(409)
+        for f in item.get("publication", {}).get("attachments", []):
+            doc = q(
+                "SELECT content FROM bid_docs WHERE tenant=? AND id=? AND ext='pdf'",
+                (tenant, f["key"]),
+            ).fetchone()
+            if not doc:
+                abort(409)
+            annexes.append((f["key"], bytes(doc[0])))
+    try:
+        out = studio.build(item, today(), preview, annexes)
+    except ValueError:
+        abort(409)
+    res = send_file(
+        out,
+        mimetype="application/zip",
+        as_attachment=True,
+        download_name=("review-" if preview else "submission-") + subject + ".zip",
+    )
+    res.headers["Cache-Control"] = "private, no-store"
+    return res
+
+
 @app.get("/integration-status")
 def integration_status():
     tenant, actor, roles = identity()
@@ -389,6 +542,12 @@ def sweep():
         state, _ = change(tenant, "scheduler", "tick", {})
         watchlist.run(db, tenant, state, today(), change, bool(issuer))
         feeds.run(db, tenant, today(), change, bool(issuer))
+        discovery.sweep(
+            db,
+            tenant,
+            today(),
+            os.getenv("REQUIRE_PAYMENT", "1" if issuer else "0") == "1",
+        )
     agents.work(db, 5)
     ops.drain(db)
 

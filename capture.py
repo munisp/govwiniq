@@ -154,7 +154,11 @@ def fingerprint(r):
                     "rates",
                     "review",
                     "signer",
+                    "publication",
+                    "documents",
+                    "market_source",
                 )
+                if k not in ("publication", "documents", "market_source") or k in r
             },
             sort_keys=True,
         ).encode()

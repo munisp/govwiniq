@@ -37,3 +37,9 @@ AUTOMATION_TENANT=
 # Approved full release package URL (not an HTML catalog)
 NG_OCDS_URL=
 NG_OCDS_TENANT=
+# Indexed searches require a subscription with permitted use and storage.
+BRAVE_SEARCH_KEY=
+# Optional space-separated additional publisher domains
+BID_STATE_DOMAINS=
+BID_LOCAL_DOMAINS=
+BID_INTL_DOMAINS=

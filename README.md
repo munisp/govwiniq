@@ -1,6 +1,8 @@
 # GovWinIQ
 
-**Version 0.5.0 • production candidate, launch blocked**
+**Version 0.6.0 • production candidate, launch blocked**
+
+Start with [Global search and proposal volumes](docs/GLOBAL.md) for the 0.6 workflow.
 
 See [Commissioning and measured results](docs/COMMISSIONING.md) for the live acceptance procedure and outstanding dependencies.
 

@@ -44,6 +44,7 @@ function render(){
  if(state.directory)$('panel').innerHTML+='<details><summary>Profile & library</summary><pre>'+esc(state.profile)+'\n'+esc(state.directory.map(x=>[x.name,x.skills,x.proof].join(' • ')).join('\n'))+'</pre></details>'
  if(r&&state.advisor_enabled&&r.actions.includes("evidence")){const assist=node("button","Proposal assistant");assist.className="primary";assist.id="assist";assist.onclick=()=>assistant(r);$("panel").querySelector(".actions").prepend(assist)}
  if(r&&state.demo===false&&!state.portal)$('panel').insertAdjacentHTML('beforeend','<p>Assignment ID • '+esc(r.id)+'</p>')
+ if(r&&window.studioTools)studioTools(r)
  if(r)$('save').onclick=()=>download(r.id+'.txt',r.report)
 }
 const modal=document.querySelector('dialog'),form=document.querySelector('form')
@@ -80,11 +81,22 @@ document.onclick=e=>{
    num.oninput=update
    if(num.value)update()
   }
+  if(action==="sign"&&state.rows.find(x=>x.id===selected)?.publication) $("inputs").insertAdjacentHTML("beforeend",'<label>External release<select name="release"><option value="no">Internal only</option><option value="yes">I verified current originals, all forms, signatures, format, pricing and every volume against buyer instructions</option></select></label>')
   if(action==="watch")form.elements.namedItem("query").value=state.watch_query
   if(action==="plan"){
    const r=state.rows.find(x=>x.id===selected)
    for(const [k,v] of Object.entries(r.capture.plan)){
     form.elements.namedItem(k).value=['offer','other','pursuit'].includes(k)?v/100:v
+   }
+   if(r.capture.labor){
+    $('inputs').insertAdjacentHTML('beforeend','<div class="brief">Labor · '+esc(cash(r.capture.labor,r.currency))+'<label>Target contribution margin (%)<input type="number" min="0.01" max="99.99" step="0.01" id="margin"></label><button id="calculate" type="button">Calculate offer</button></div>')
+    $('calculate').onclick=()=>{
+     const basis=Math.round(Number($('margin').value)*100),other=Number(form.elements.namedItem('other').value)
+     if(!(basis>0&&basis<10000&&other>=0&&Number.isFinite(other))){form.querySelector('p').textContent='Enter a margin between 0 and 100 and valid other costs.';return}
+     const base=BigInt(r.capture.labor)+BigInt(Math.round(other*100)),den=BigInt(10000-basis)
+     form.elements.namedItem('offer').value=(Number((base*10000n+den-1n)/den)/100).toFixed(2)
+     form.querySelector('p').textContent=''
+    }
    }
    if(!r.capture.plan.cutoff)form.elements.namedItem("cutoff").value=r.notice_info?.deadline||r.meta+"T"
   }

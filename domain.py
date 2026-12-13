@@ -1,5 +1,5 @@
 from common import *
-import capture
+import capture, studio
 import re, urllib.request, urllib.parse, json
 
 slug = "govwiniq"
@@ -234,6 +234,10 @@ def apply(s, a, p, t):
             pending=False,
         )
         require(len(r["req"]) <= 1500, "Split the requirements into smaller sections")
+        if p.get("_docs"):
+            r["documents"] = p["_docs"]
+            if p.get("_market"):
+                r["market_source"] = p["_market"]
         s["items"].append(r)
     else:
         r = find(s["items"], p)
@@ -253,10 +257,30 @@ def apply(s, a, p, t):
             )
             r.update(state="Submitted", confirmation=text(p, "reason"))
             return
+        r.pop("release", None)
+        if a in ("rate", "clear", "plan", "amend", "evidence"):
+            r.pop("publication", None)
+        if a == "amend":
+            if r.get("market_source"):
+                require(
+                    p.get("_market") and p["_market"][0] == r["market_source"][0],
+                    "Use Get documents on the updated search result to replace a linked version",
+                )
+                require(
+                    p["currency"] == r["currency"],
+                    "Use a new pursuit for a currency change",
+                )
+                r["market_source"] = p["_market"]
+            r.pop("documents", None)
+            if p.get("_docs"):
+                r["documents"] = p["_docs"]
         if a not in ("sign",):
             for field in ("review", "digest", "signer"):
                 r.pop(field, None)
-        if a == "plan":
+        if a == "publication":
+            studio.prepare(r, p)
+            r["state"] = "Assess"
+        elif a == "plan":
             capture.plan(r, p, t)
         elif a == "evaluate":
             capture.evaluate(r, p)
@@ -340,6 +364,10 @@ def apply(s, a, p, t):
                 signer=p.get("_actor", "local"),
             )
             r["digest"] = capture.fingerprint(r)
+            if p.get("release") == "yes":
+                gaps = studio.issues(r)
+                require(not gaps, " • ".join(gaps))
+                r["release"] = r["digest"]
         else:
             raise ValueError("Unknown action")
     tick(s, t)
@@ -480,6 +508,14 @@ def view(s, t):
                 changes=r.get("changes"),
                 notice_info=r.get("notice_info"),
                 digest=r.get("digest"),
+                experts=[studio.expert(x["body"]) for x in r["req"]],
+                documents=r.get("documents", []),
+                market_source=r.get("market_source"),
+                publication=r.get("publication"),
+                external_ready=bool(
+                    ready(r, t) and r.get("release") and r["release"] == r["digest"]
+                ),
+                schedule=studio.allocate(r) if r.get("rates") and r.get("plan") else [],
             )
         )
     return dict(

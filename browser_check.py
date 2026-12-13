@@ -69,6 +69,22 @@ with sync_playwright() as p:
                     "response-draft.docx"
                     in zipfile.ZipFile(download.value.path()).namelist()
                 )
+                page.get_by_text("Build proposal", exact=True).click()
+                page.fill("#company", "Example Company")
+                page.fill("#contact", "Authorized contact")
+                page.fill("#summary", "Verified delivery approach")
+                page.fill("#instructions", "Verify price format, forms and deadline")
+                page.check("#volumeForm input[type=checkbox]")
+                page.click("#volumeForm .primary")
+                page.wait_for_selector("text=Review volumes")
+                act(
+                    "sign",
+                    "Approved after review",
+                    "I verified current originals, all forms, signatures, format, pricing and every volume against buyer instructions",
+                )
+                with page.expect_download() as release:
+                    page.get_by_text("Download submission ZIP", exact=True).click()
+                assert len(zipfile.ZipFile(release.value.path()).namelist()) == 5
                 act("decision", "Submitted", "external receipt")
                 act("outcome", "Won", "Debrief")
                 assert "100%" in page.locator("#stats").inner_text()
@@ -80,6 +96,19 @@ with sync_playwright() as p:
                 page.wait_for_selector("text=Agent queue")
                 page.click("#plans")
                 page.wait_for_selector("text=payment processor disconnected")
+                page.click("#discover")
+                page.click("#manual")
+                page.set_input_files(
+                    "#upload",
+                    dict(
+                        name="notice.txt",
+                        mimeType="text/plain",
+                        buffer=b"Provide a data quality report.",
+                    ),
+                )
+                page.wait_for_selector("#originals summary")
+                assert "data quality" in page.input_value("#scope")
+                assert page.evaluate("document.body.scrollWidth <= innerWidth")
                 print(width, "PASS", flush=True)
                 page.close()
             finally:
