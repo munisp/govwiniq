@@ -1,6 +1,8 @@
 # GovWinIQ
 
-**Version 0.7.0 • production candidate, launch blocked**
+**Version 0.8.0 • production candidate, launch blocked**
+
+See [Win strategy, historical comparisons and pricing](docs/STRATEGY.md) for the 0.8 workflow.
 
 See [Registration, submission checks and proposal review](docs/REGISTRATION.md) for the 0.7 release.
 

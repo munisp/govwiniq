@@ -55,7 +55,15 @@ def fetch(p):
         "https://api.usaspending.gov/api/v2/search/spending_by_award/",
         json=dict(
             filters=dict(keywords=[p["source"]], award_type_codes=["A", "B", "C", "D"]),
-            fields=["Award ID", "Recipient Name", "End Date", "Award Amount"],
+            fields=[
+                "Award ID",
+                "Recipient Name",
+                "End Date",
+                "Award Amount",
+                "Awarding Agency",
+                "Start Date",
+                "Description",
+            ],
             page=1,
             limit=25,
             sort="Award Amount",

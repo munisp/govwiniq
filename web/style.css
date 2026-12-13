@@ -9,3 +9,10 @@
 #desk .check{font-size:14px;display:block;padding:9px;background:#f2f6fa;border-radius:8px;margin:2px 0;color:#233b58;letter-spacing:0}
 #desk .result{padding:18px 0;border-top:1px solid #d9e2eb}#desk .result h3{font-size:18px}#desk .muted{font-size:14px;color:#425973}#desk .tag{font-size:12px;border-radius:5px;background:#e8f6ef;color:#006456;padding:4px 8px;display:inline-block;margin:3px 4px 3px 0}
 #desk .warn{color:#824a0b;background:#fff0d6}#desk .right{float:right}#desk .scroll{max-height:300px;overflow:auto}#desk #scope{min-height:230px}#desk a{color:#304aa7;font-weight:600}#desk .hero{padding:14px;background:#edf3ff;border-radius:10px;margin:12px 0}#desk button{margin:3px}#desk button:disabled{opacity:.55;cursor:wait}#desk .split>*{min-width:0}
+.matrixScroll{overflow-x:auto;margin:16px 0 26px;border:1px solid #dde5ef;border-radius:12px}
+.matrixScroll table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+.matrixScroll td,.matrixScroll th{padding:12px;min-width:95px;border-bottom:1px solid #e5edf6}
+.matrixScroll th{color:#183654;background:#eff4ff;font-size:13px}
+.reviewCard{border:1px solid #dde6f2;padding:18px;border-radius:12px}
+.reviewCard blockquote{margin:10px 0;border-left:3px solid #9eade7;padding:6px 12px;color:#475365;background:#f6f9fb}
+#analysisContent form{margin:14px 0 28px}#analysisContent form button{margin-top:12px}

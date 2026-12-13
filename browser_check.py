@@ -60,6 +60,20 @@ with sync_playwright() as p:
                     "300",
                 )
                 act("rate", "PM", "80", "100")
+                page.get_by_text("Win strategy", exact=True).click()
+                page.click('[data-tab="Price to win"]')
+                for k, v in dict(
+                    months="12", risk="10", marginFloor="15", reason="Simulation only"
+                ).items():
+                    page.fill("#" + k, v)
+                page.click("#priceForm .primary")
+                page.wait_for_selector("text=Stressed floor")
+                page.fill("#rationale", "Approved training price")
+                page.check("#adoptForm input[type=checkbox]")
+                page.click("#adoptForm button")
+                page.wait_for_selector("#desk", state="hidden")
+                act("review", "3", "Accept", "Rechecked the updated schedule")
+                act("evaluate", "3", "Pricing", "20", "4", "Reconciled")
                 act("sign", "OK")
                 with page.expect_download() as download:
                     page.click(".packet")

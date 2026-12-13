@@ -1,0 +1,5 @@
+id,agency,set_aside,value_band,incumbent,scored,submitted,decided,readiness,outcome,proposal,lesson,reference
+training-1,State Health • Demo,Open,Small,No,2025-02-01T11:00Z,2025-02-02T11:00Z,2025-04-01T11:00Z,90,Won,Reconcile Medicaid encounter file totals and FHIR exchange profiles.,The witnessed reconciliation exercise made the acceptance criteria clear.,Synthetic debrief A
+training-2,State Health • Demo,Open,Small,No,2025-03-01T11:00Z,2025-03-02T11:00Z,2025-05-01T11:00Z,64,Lost,Provide health records to the agency.,Missing acceptance test.,Synthetic debrief B
+training-3,State Health • Demo,Open,Small,No,2025-04-01T11:00Z,2025-04-02T11:00Z,2025-06-01T11:00Z,82,Lost,Reconcile totals for each Medicaid file.,The staffing plan lacked backup coverage.,Synthetic debrief C
+training-4,State Health • Demo,Open,Small,No,2025-05-01T11:00Z,2025-05-02T11:00Z,2025-07-01T11:00Z,76,Won,Verify FHIR interface test cases and record delivery metrics.,Named test owners helped.,Synthetic debrief D

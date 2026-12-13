@@ -3,6 +3,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from flask import Flask, request, jsonify, send_from_directory, abort
 import domain as d
+import panel, strategy
 import feeds, discovery, studio, readiness_bid as rb
 import advisor, models
 import ops, integrations, packet, capture, stream, watchlist
@@ -58,6 +59,8 @@ with db() as q:
     watchlist.init(q)
     advisor.init(q)
     discovery.init(q)
+    panel.init(q)
+    strategy.init(q)
 
 
 @app.before_request
@@ -144,6 +147,10 @@ discovery.install(
 )
 
 
+panel.install(app, db, lambda: identity(), dsn)
+strategy.install(app, db, lambda: identity(), dsn, today)
+
+
 def change(tenant, actor, action=None, p=None, rev=None, key=None):
     with db() as q:
         q(
@@ -194,6 +201,13 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                         )
                         if actor in row.get("authors", []):
                             abort(403)
+                    if action == "adopt_price":
+                        item = next(
+                            (x for x in s["items"] if x["id"] == p.get("id")), None
+                        )
+                        if not item or not discovery.current(q, tenant, item):
+                            abort(409)
+                        p["_price"] = strategy.adopt(q, tenant, item, p, today())
                     if action == "evidence" and p.get("assistance"):
                         p["_origin"] = advisor.provenance(q, tenant, actor, p, n)
                     if action in ("sign", "clearance") or (
@@ -299,7 +313,7 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                             d.apply(s, "evidence", fields, today())
                     else:
                         d.apply(s, action, p, today())
-                    if action in ["evidence", "compose", "publication"]:
+                    if action in ["evidence", "compose", "publication", "adopt_price"]:
                         row = next(r for r in s["items"] if r["id"] == p["id"])
                         if actor not in row.setdefault("authors", []):
                             row["authors"].append(actor)

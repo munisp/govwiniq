@@ -4,6 +4,7 @@ import re, urllib.request, urllib.parse, json
 
 slug = "govwiniq"
 admin = [
+    "adopt_price",
     "register",
     "revoke",
     "clearance",
@@ -259,6 +260,7 @@ def apply(s, a, p, t):
         require(r["state"] not in ["Won", "Lost", "No bid"], "Closed pursuit")
         if a == "outcome":
             require(r["state"] == "Submitted" and p["result"] in ["Won", "Lost"])
+            r["decided_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
             r.update(state=p["result"], lessons=text(p, "lessons", 4000))
             return
         require(r["state"] != "Submitted")
@@ -273,12 +275,19 @@ def apply(s, a, p, t):
                 and (not r.get("publication") or r.get("release") == r.get("digest")),
                 "Resolve all gates and review before recording submission",
             )
+            import strategy
+
+            r["submitted_snapshot"] = strategy.snapshot(r, t)
             r.update(state="Submitted", confirmation=text(p, "reason"))
             return
         if a not in ("sign", "clearance"):
             r.pop("clearance", None)
         r.pop("release", None)
-        if a in ("rate", "clear", "plan", "amend", "evidence"):
+        if a in ("rate", "clear", "plan", "amend"):
+            r.pop("price_decision", None)
+        if a == "adopt_price":
+            commercial = r.get("publication", {}).get("volumes", [])
+        if a in ("rate", "clear", "plan", "amend", "evidence", "adopt_price"):
             r.pop("publication", None)
         if a == "amend":
             if r.get("market_source"):
@@ -307,6 +316,21 @@ def apply(s, a, p, t):
             r["state"] = "Assess"
         elif a == "publication":
             studio.prepare(r, p)
+            r["state"] = "Assess"
+        elif a == "adopt_price":
+            r["price_decision"] = {
+                **p["_price"],
+                "actor": p["_actor"],
+                "previous": r["plan"]["offer"],
+            }
+            r["plan"]["offer"] = p["_price"]["price"]
+            for i, x in enumerate(r["req"]):
+                if (
+                    commercial[i : i + 1] == ["Commercial"]
+                    or studio.expert(x["body"])["volume"] == "Commercial"
+                ):
+                    x.update(approved=False)
+                    x.pop("evaluation", None)
             r["state"] = "Assess"
         elif a == "plan":
             capture.plan(r, p, t)

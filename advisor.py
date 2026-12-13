@@ -48,6 +48,8 @@ def options(s, subject, number):
         words = set(tokens(e["skills"] + " " + e["proof"]))
         choices.append((len(criteria & words) / max(1, len(criteria | words)), i, e))
     sources = {"R": x["body"]}
+    if x.get("evaluation"):
+        sources["F"] = x["evaluation"]["factor"]
     if x.get("response"):
         sources["D"] = x["response"]
     if x.get("proof"):
@@ -218,7 +220,14 @@ def work(db, dsn):
             and route(provider) == expected
         ):
             options_map = options(json.loads(workspace[1]), subject, n)
-            context = {k: options_map[k] for k in json.loads(selection)}
+            choice = json.loads(selection)
+            if mode == "panel":
+                from panel import LENSES
+
+                context = {k: options_map[k] for k in choice["keys"]}
+                context["lens"] = LENSES[choice["lens"]]
+            else:
+                context = {k: options_map[k] for k in choice}
             result = json.dumps(models.infer(provider, mode, context))
             state = "review"
     except models.Unavailable:

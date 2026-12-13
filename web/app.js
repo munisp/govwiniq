@@ -47,6 +47,7 @@ function render(){
  if(r&&state.demo===false&&!state.portal)$('panel').insertAdjacentHTML('beforeend','<p>Assignment ID • '+esc(r.id)+'</p>')
  if(r&&window.studioTools)studioTools(r)
  if(r&&window.registrationTools)registrationTools(r)
+ if(r&&window.strategyTools)strategyTools(r)
  if(r)$('save').onclick=()=>download(r.id+'.txt',r.report)
 }
 const modal=document.querySelector('dialog'),form=document.querySelector('form')

@@ -11,7 +11,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         context = json.loads(body["messages"][1]["content"])
-        assert list(context) == ["R"]
+        assert list(context) == ["R"] or set(context) == {"R", "D", "lens"}
         model = body["model"]
         if model == "us.amazon.ergo-1.0":
             assert (
@@ -25,6 +25,9 @@ class Handler(BaseHTTPRequestHandler):
             answer="Review source files and confirm acceptance criteria before delivery.",
             citations=[dict(source="R", quote=context["R"])],
         )
+        if "D" in context:
+            result["score"] = 4 if "Qwen" in model else 2
+            result["citations"].append(dict(source="D", quote=context["D"]))
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -94,6 +97,39 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         assert seen == ["Qwen/Qwen4-35B-A3B", "us.amazon.ergo-1.0"]
         print(
             "PASS • both local protocol fixtures, browser draft review and no automatic save"
+        )
+        for width in (1280, 390):
+            page = b.new_page(viewport=dict(width=width, height=860))
+            page.on("pageerror", lambda ex: print("Browser error", ex))
+            page.set_default_timeout(11000)
+            page.goto("http://127.0.0.1:18112/")
+            page.get_by_text("Win strategy", exact=True).click()
+            if width == 1280:
+                page.click("#selectRows")
+                page.check("#panelForm [name=consent]")
+                page.click("#panelForm .primary")
+            page.wait_for_selector("text=weighted scores out of 100")
+            assert page.locator(".reviewCard").count() == 2
+            assert "80" in page.locator("#analysisContent").inner_text()
+            page.click('[data-tab="Historical bids"]')
+            page.set_input_files("#historyFile", "docs/benchmark-sample.csv")
+            page.check("#archiveForm [name=permit]")
+            page.click("#archiveForm .primary")
+            page.get_by_text("2 effective pairs", exact=False).wait_for()
+            page.click('[data-tab="Competition"]')
+            page.wait_for_selector("#lookupForm")
+            page.click('[data-tab="Decision brief"]')
+            with page.expect_download() as dl:
+                page.click("#brief")
+            report = json.loads(dl.value.path().read_text())
+            assert (
+                report["panel"]["paired"] == 1 and report["analysis"]["imported"] == 4
+            )
+            assert page.evaluate("document.body.scrollWidth<=innerWidth")
+            page.close()
+        assert len(seen) == 4
+        print(
+            "PASS • paired model scores, citations, historical CSV and decision download"
         )
         b.close()
     finally:
