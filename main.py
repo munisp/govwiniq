@@ -3,7 +3,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from flask import Flask, request, jsonify, send_from_directory, abort
 import domain as d
-import feeds, discovery, studio
+import feeds, discovery, studio, readiness_bid as rb
 import advisor, models
 import ops, integrations, packet, capture, stream, watchlist
 from flask import send_file
@@ -188,7 +188,7 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                     ):
                         raise ValueError("Inactive subscription")
                     p = {**p, "_actor": actor}
-                    if issuer and action in ["evaluate", "review", "sign"]:
+                    if issuer and action in ["evaluate", "review", "sign", "clearance"]:
                         row = next(
                             (r for r in s["items"] if r["id"] == p.get("id")), {}
                         )
@@ -196,7 +196,9 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                             abort(403)
                     if action == "evidence" and p.get("assistance"):
                         p["_origin"] = advisor.provenance(q, tenant, actor, p, n)
-                    if action in ("sign", "decision") and p.get("choice") != "No bid":
+                    if action in ("sign", "clearance") or (
+                        action == "decision" and p.get("choice") != "No bid"
+                    ):
                         item = next((x for x in s["items"] if x["id"] == p["id"]), None)
                         if item and not discovery.current(q, tenant, item):
                             raise ValueError(
@@ -204,6 +206,13 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                             )
                     if action in ("new", "amend") and p.get("documents"):
                         if p.get("hit"):
+                            hit = q(
+                                "SELECT publisher FROM bid_hits WHERE tenant=? AND id=? LIMIT 1",
+                                (tenant, p["hit"]),
+                            ).fetchone()
+                            if not hit:
+                                raise ValueError("Refresh the search before linking")
+                            p["_publisher"] = hit[0]
                             p["_market"] = [p["hit"], p["version"]]
                             if not discovery.current(
                                 q, tenant, dict(market_source=p["_market"])
@@ -367,6 +376,10 @@ def api():
                 for k, v in data["fields"].items()
             ):
                 abort(400)
+            if data["action"] == "register" and data["fields"].get("mode") == "sam":
+                if data["fields"].get("kind") != "sam":
+                    abort(400)
+                data["fields"]["_expiry"] = rb.sam_result(data["fields"], today())
             if data["action"] == "sam":
                 data["fields"]["_notices"] = d.sam(data["fields"], today())
             if data["action"] == "connector":
@@ -385,8 +398,24 @@ def api():
                 request.headers["Idempotency-Key"],
             ]
         s, n = change(tenant, actor, *args)
+        tasks = []
+        if "admin" in roles:
+            with db() as q:
+                tasks = rb.action_list(q, tenant, s, today())
         return jsonify(
+            registration_tasks=tasks,
             **display(s),
+            registration_guides=rb.GUIDES,
+            registrations=s.get("credentials_register", []) if "admin" in roles else [],
+            clearances=(
+                {
+                    item["id"]: item["clearance"]
+                    for item in s["items"]
+                    if item.get("clearance")
+                }
+                if "admin" in roles
+                else {}
+            ),
             admin="admin" in roles,
             advisor_enabled=bool(
                 set(roles) & {"admin", "operator"} and models.allowed(tenant)
@@ -458,10 +487,13 @@ def external_volumes(subject):
         row = q("SELECT rev,body FROM spaces WHERE tenant=?", (tenant,)).fetchone()
     if not row:
         abort(404)
-    item = next((x for x in json.loads(row[1])["items"] if x["id"] == subject), None)
+    workspace = json.loads(row[1])
+    item = next((x for x in workspace["items"] if x["id"] == subject), None)
     if not item:
         abort(404)
     preview = request.args.get("preview") == "1"
+    if not preview and rb.issues(workspace, item, today()):
+        abort(409)
     if str(row[0]) != request.args.get("rev"):
         abort(409)
     annexes = []

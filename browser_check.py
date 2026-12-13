@@ -77,6 +77,31 @@ with sync_playwright() as p:
                 page.check("#volumeForm input[type=checkbox]")
                 page.click("#volumeForm .primary")
                 page.wait_for_selector("text=Review volumes")
+                page.get_by_text("Submission checks", exact=True).click()
+                page.click("#manageRecords")
+                page.select_option("#method", "manual")
+                for k, v in dict(
+                    reference="V1",
+                    owner="Lead",
+                    expiry=due,
+                    evidence="Portal receipt 1",
+                ).items():
+                    page.fill("#" + k, v)
+                page.click("#regForm .primary")
+                page.wait_for_selector("[data-revoke]")
+                page.click("#resume")
+                page.check("#bidCheck input[name^=use_]")
+                for k, v in dict(
+                    submitter="Lead",
+                    access="Portal test",
+                    eligibility="Eligibility confirmed",
+                    challenge="Proof",
+                    resolution="Reviewed test results",
+                ).items():
+                    page.fill("#" + k, v)
+                page.check("#bidCheck input[type=checkbox][required]")
+                page.click("#bidCheck .primary")
+                page.wait_for_selector("#bidCheck", state="hidden")
                 act(
                     "sign",
                     "Approved after review",

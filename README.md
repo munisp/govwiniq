@@ -1,6 +1,8 @@
 # GovWinIQ
 
-**Version 0.6.0 • production candidate, launch blocked**
+**Version 0.7.0 • production candidate, launch blocked**
+
+See [Registration, submission checks and proposal review](docs/REGISTRATION.md) for the 0.7 release.
 
 Start with [Global search and proposal volumes](docs/GLOBAL.md) for the 0.6 workflow.
 

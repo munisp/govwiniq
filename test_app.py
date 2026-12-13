@@ -81,6 +81,21 @@ class Workflow(unittest.TestCase):
             other="300",
             pursuit="200",
         )
+        self.act(
+            "clearance",
+            kind="other",
+            company="Demo",
+            exception="Exercise L1 permits direct delivery without registration",
+            primary="Demo",
+            submitter="Lead",
+            route="portal",
+            reference="L1",
+            access="Exercise role verified",
+            eligibility="Example",
+            challenge="Delivery evidence",
+            resolution="Acceptance tests",
+            confirmed="yes",
+        )
         self.act("sign", review="reviewed")
         self.act("decision", choice="Submitted", reason="ref")
         self.act("outcome", result="Won", lessons="a")

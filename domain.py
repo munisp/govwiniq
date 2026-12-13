@@ -1,9 +1,19 @@
 from common import *
-import capture, studio
+import capture, studio, readiness_bid as rb
 import re, urllib.request, urllib.parse, json
 
 slug = "govwiniq"
-admin = ["ocds", "evaluate", "sign", "review", "decision", "outcome"]
+admin = [
+    "register",
+    "revoke",
+    "clearance",
+    "ocds",
+    "evaluate",
+    "sign",
+    "review",
+    "decision",
+    "outcome",
+]
 
 
 def blank():
@@ -131,7 +141,11 @@ def sam(p, t):
 
 
 def apply(s, a, p, t):
-    if a == "ocds":
+    if a == "register":
+        rb.record(s, p, t)
+    elif a == "revoke":
+        rb.revoke(s, p)
+    elif a == "ocds":
         import procurement
 
         procurement.ingest(s, p, t)
@@ -238,6 +252,7 @@ def apply(s, a, p, t):
             r["documents"] = p["_docs"]
             if p.get("_market"):
                 r["market_source"] = p["_market"]
+                r["publisher"] = p.get("_publisher", "other")
         s["items"].append(r)
     else:
         r = find(s["items"], p)
@@ -252,11 +267,16 @@ def apply(s, a, p, t):
                 r.update(state="No bid", reason=text(p, "reason"))
                 return
             require(
-                p["choice"] == "Submitted" and ready(r, t),
+                p["choice"] == "Submitted"
+                and ready(r, t)
+                and not rb.issues(s, r, t)
+                and (not r.get("publication") or r.get("release") == r.get("digest")),
                 "Resolve all gates and review before recording submission",
             )
             r.update(state="Submitted", confirmation=text(p, "reason"))
             return
+        if a not in ("sign", "clearance"):
+            r.pop("clearance", None)
         r.pop("release", None)
         if a in ("rate", "clear", "plan", "amend", "evidence"):
             r.pop("publication", None)
@@ -271,13 +291,21 @@ def apply(s, a, p, t):
                     "Use a new pursuit for a currency change",
                 )
                 r["market_source"] = p["_market"]
+                r["publisher"] = p.get("_publisher", "other")
             r.pop("documents", None)
             if p.get("_docs"):
                 r["documents"] = p["_docs"]
         if a not in ("sign",):
             for field in ("review", "digest", "signer"):
                 r.pop(field, None)
-        if a == "publication":
+        if a == "clearance":
+            require(
+                gates(r, t),
+                "Resolve eligibility, plan, pricing and row reviews before clearance",
+            )
+            rb.authorize(s, r, p, t)
+            r["state"] = "Assess"
+        elif a == "publication":
             studio.prepare(r, p)
             r["state"] = "Assess"
         elif a == "plan":
@@ -358,6 +386,9 @@ def apply(s, a, p, t):
                 gates(r, t),
                 " • ".join(capture.summary(r, t)["issues"]),
             )
+            if p.get("release") == "yes":
+                gaps = rb.issues(s, r, t)
+                require(not gaps, " • ".join(gaps))
             r.update(
                 state="Reviewed",
                 review=text(p, "review", 2000),
@@ -388,6 +419,12 @@ def ready(r, t):
 def view(s, t):
     rows = []
     won = lost = 0
+    prior = {}
+    for past in s["items"]:
+        if past.get("lessons") and past["state"] in ("Won", "Lost"):
+            prior.setdefault(rb.norm(past["agency"]), []).append(
+                dict(name=past["name"], outcome=past["state"], lesson=past["lessons"])
+            )
     for r in s["items"]:
         scope = r["name"] + " " + " ".join(x["body"] for x in r["req"])
         matches = lambda v: [k for k in tags(v) if k in scope.lower()]
@@ -512,8 +549,19 @@ def view(s, t):
                 documents=r.get("documents", []),
                 market_source=r.get("market_source"),
                 publication=r.get("publication"),
+                registration_gaps=rb.issues(s, r, t),
+                issuer_type=rb.source(r),
+                debriefs=(
+                    prior.get(rb.norm(r["agency"]), [])[-3:]
+                    if r["state"] not in capture.CLOSED
+                    else []
+                ),
+                improvements=rb.priorities(r),
                 external_ready=bool(
-                    ready(r, t) and r.get("release") and r["release"] == r["digest"]
+                    not rb.issues(s, r, t)
+                    and ready(r, t)
+                    and r.get("release")
+                    and r["release"] == r["digest"]
                 ),
                 schedule=studio.allocate(r) if r.get("rates") and r.get("plan") else [],
             )

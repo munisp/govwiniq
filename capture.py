@@ -157,8 +157,18 @@ def fingerprint(r):
                     "publication",
                     "documents",
                     "market_source",
+                    "clearance",
+                    "publisher",
                 )
-                if k not in ("publication", "documents", "market_source") or k in r
+                if k
+                not in (
+                    "publication",
+                    "documents",
+                    "market_source",
+                    "clearance",
+                    "publisher",
+                )
+                or k in r
             },
             sort_keys=True,
         ).encode()

@@ -25,6 +25,8 @@ PRICE_STARTER=
 PRICE_PROFESSIONAL=
 PRICE_ENTERPRISE=
 SAM_API_KEY=
+# Optional GSA Entity Management API read access for legal entity checks
+SAM_ENTITY_API_KEY=
 MODEL_PROTOCOL=ollama
 MODEL_KEY=
 TB_ADDRESSES=

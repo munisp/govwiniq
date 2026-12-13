@@ -138,6 +138,24 @@ def exercise(directory, volumes=False):
             quality="4",
             rationale="Names a deliverable and review procedure",
         )
+
+    def authorize():
+        act(
+            "clearance",
+            kind="other",
+            company="Example Health Systems • Synthetic exercise",
+            exception="Simulated instructions L.2 waive vendor enrollment",
+            primary="Demo",
+            submitter="Demo lead",
+            route="Simulation only",
+            reference="L.2 A1",
+            access="Mock submission walkthrough",
+            eligibility="Synthetic eligibility record",
+            challenge="Reproducibility of totals",
+            resolution="Reviewed controls in R1",
+            confirmed="yes",
+        )
+
     if volumes:
         act(
             "publication",
@@ -152,6 +170,7 @@ def exercise(directory, volumes=False):
             volumes="Technical,Technical,Business",
             confirmed="yes",
         )
+        authorize()
         act(
             "sign",
             review="Checked simulated requirements and external documents",
@@ -161,6 +180,7 @@ def exercise(directory, volumes=False):
             if res.status_code != 200:
                 raise RuntimeError("Release blocked")
             return res.get_data()
+    authorize()
     act("sign", review="Synthetic review completed against amendment A1")
     r = next(x for x in state["rows"] if x["id"] == key)
     with c.get("/packet/" + key + "?digest=" + r["digest"]) as result:

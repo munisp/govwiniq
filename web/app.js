@@ -16,6 +16,7 @@ async function sync(fields){
  if(res.status===401&&!fields){location.assign('/login');return}
  if(res.status===402)throw Error('An active subscription is required. Open Billing.');if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'Request failed • '+res.status)
  state=await res.json()
+ $("registry").disabled=false
  $('servicesBtn').hidden=!state.admin
  if(fields&&action==='new'){selected=state.history[0]?.ref;$('search').value=''}
  $('mode').textContent=state.demo?'Sandbox  /  Synthetic records only':'Workspace';$('logout').hidden=state.demo
@@ -45,6 +46,7 @@ function render(){
  if(r&&state.advisor_enabled&&r.actions.includes("evidence")){const assist=node("button","Proposal assistant");assist.className="primary";assist.id="assist";assist.onclick=()=>assistant(r);$("panel").querySelector(".actions").prepend(assist)}
  if(r&&state.demo===false&&!state.portal)$('panel').insertAdjacentHTML('beforeend','<p>Assignment ID • '+esc(r.id)+'</p>')
  if(r&&window.studioTools)studioTools(r)
+ if(r&&window.registrationTools)registrationTools(r)
  if(r)$('save').onclick=()=>download(r.id+'.txt',r.report)
 }
 const modal=document.querySelector('dialog'),form=document.querySelector('form')

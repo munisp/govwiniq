@@ -277,6 +277,41 @@ class Studio(unittest.TestCase):
             quality="4",
             rationale="Verified",
         )
+        with self.assertRaisesRegex(ValueError, "registration"):
+            main.change(
+                self.tenant,
+                "reviewer",
+                "sign",
+                dict(id=key, review="verified", release="yes"),
+            )
+        self.act(
+            "register",
+            kind="other",
+            mode="manual",
+            company="Sample",
+            authority="Buyer",
+            reference="V1",
+            owner="Lead",
+            evidence="Letter 01",
+            expiry=self.due,
+        )
+        reg = self.state["registrations"][0]["id"]
+        self.act(
+            "clearance",
+            id=key,
+            kind="other",
+            company="Sample",
+            records=reg,
+            primary="Buyer",
+            submitter="Lead",
+            route="Buyer RFx",
+            reference="L1",
+            access="Role confirmed",
+            eligibility="Letter 01",
+            challenge="Missing replay test",
+            resolution="Acceptance tests",
+            confirmed="yes",
+        )
         self.act("sign", id=key, review="verified", release="yes")
         with zipfile.ZipFile(io.BytesIO(get().data)) as z:
             self.assertEqual(z.read("Annexes/Annex.pdf"), buf.getvalue())
@@ -290,5 +325,7 @@ class Studio(unittest.TestCase):
             s = load_workbook(io.BytesIO(z.read("Price-schedule.xlsx"))).active
             self.assertAlmostEqual(s["B3"].value + s["B4"].value, 1000.01)
             self.assertEqual(s["B5"].value, 1000.01)
+        self.act("revoke", record=reg, reason="Role removed")
+        self.assertEqual(get().status_code, 409)
         self.act("clear", id=key, confirm="Reset")
         self.assertEqual(get().status_code, 409)
