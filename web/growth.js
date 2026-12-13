@@ -296,7 +296,9 @@ async function growthDesk(
      x.expires,
    ]),
  )}
- ${state.admin ? '<form id="publish"><h3>Your listing</h3>' + ["company", "country", "skills", "contact"].map((k) => required(k, k, c[k])).join("") + '<label class="check"><input required type="checkbox">I authorize sharing these four fields with other subscribers for 90 days.</label>' + submit("Publish listing") + "</form>" + (a.own ? '<button id="withdraw">Withdraw listing</button>' : "") : ""}`;
+ ${state.admin ? '<form id="publish"><h3>Your listing</h3>' + ["company", "country", "skills", "contact"].map((k) => required(k, k, c[k])).join("") + '<label class="check"><input required type="checkbox">I authorize sharing these four fields for 90 days. Republishing retires existing room access and partner checks.</label>' + submit("Publish listing") + "</form>" + (a.own ? '<button id="withdraw">Withdraw listing</button>' : "") : ""}`;
+    if (state.admin)
+      await teamRooms(content, () => growthDesk("Partners", r?.id));
     bind("publish", (v) => post("publish", { ...v, consent: true }));
     if ($("withdraw"))
       $("withdraw").onclick = () => protect(() => post("withdraw", {}));
@@ -441,8 +443,10 @@ async function growthDesk(
       rec.processLocally = true;
       rec.lang = "en-US";
       rec.onresult = (event) => {
-        if (start.isConnected)
+        if (start.isConnected) {
           $("answer").value += " " + event.results[0][0].transcript;
+          $("answer").dispatchEvent(new Event("input"));
+        }
       };
       rec.onerror = () => {
         if (start.isConnected)
@@ -466,5 +470,139 @@ async function growthDesk(
         });
     }
     bind("practice", (v) => post("practice", v));
+    if (state.advisor_enabled) {
+      const controls = await strategyAPI(
+        "/advisor?subject=" + encodeURIComponent(r.id) + "&number=1",
+      );
+      if (!content.isConnected) return;
+      $("practice").insertAdjacentHTML(
+        "afterend",
+        `<form id="livePanel"><h3>Model interview</h3><label>Panelist<select name="provider">${Object.entries(
+          controls.providers,
+        )
+          .map(([k, v]) => choice(k, v))
+          .join("")}</select></label>
+      <label class="check"><input name="consent" type="checkbox" required>I authorize sending the selected requirement, evaluator role and current transcript to this model. Each question uses one request.</label>
+      <button class="primary">Ask a follow-up</button><div id="followup"></div></form>`,
+      );
+      const reset = () => {
+        $("livePanel").elements.consent.checked = false;
+      };
+      for (const e of [
+        $("lens"),
+        $("question"),
+        $("answer"),
+        $("livePanel").elements.provider,
+      ])
+        e.addEventListener("input", reset);
+      bind("livePanel", async (v) => {
+        const number = Number($("question").value),
+          lens = $("lens").value,
+          answer = $("answer").value;
+        reset();
+        const feedback = await strategyAPI("/interview", {
+          subject: r.id,
+          number,
+          lens,
+          answer,
+          rev: state.rev,
+          provider: v.provider,
+          consent: v.consent === "on",
+        });
+        if (
+          !content.isConnected ||
+          number !== Number($("question").value) ||
+          lens !== $("lens").value ||
+          answer !== $("answer").value
+        )
+          return;
+        $("followup").innerHTML =
+          "<p>" +
+          esc(feedback.model) +
+          "</p><strong>" +
+          esc(feedback.answer) +
+          '</strong><button type="button" id="continueOral">Use follow-up question</button>';
+        $("continueOral").onclick = () => {
+          $("promptText").textContent = feedback.answer;
+          $("answer").value = "";
+          $("followup").innerHTML = "";
+          reset();
+        };
+      });
+    }
+  }
+}
+
+async function teamRooms(content, refresh) {
+  const data = await strategyAPI("/teaming");
+  if (!content.isConnected) return;
+  const title = (id) => data.partners.find((p) => p.id === id)?.name;
+  const submit = (op, fields, b) =>
+    protect(async () => {
+      await strategyAPI("/teaming", { ...fields, op });
+      await refresh();
+    }, b);
+  const consent = (msg) =>
+    '<label class="check"><input type="checkbox" name="consent" required>' +
+    esc(msg) +
+    "</label>";
+  const action = (op, label) =>
+    '<button type="button" data-command="' + op + '">' + label + "</button>";
+  content.insertAdjacentHTML(
+    "beforeend",
+    `<h2>Private diligence and joint drafts</h2><p>Only administrators participate. Check the legal entity, qualifications, exclusions and conflicts against original sources. Evidence references stay private. Only invitation titles and explicitly shared passages are sent to the other organization.</p>
+ ${data.partners
+   .map(
+     (
+       p,
+       i,
+     ) => `<details data-peer="${i}"><summary>${esc(p.name)} · ${p.check ? "Checked through " + esc(p.check.expires) : "Review needed"}</summary>
+ ${p.check ? "<p>" + esc(p.check.evidence) + "</p>" + action("revoke", "Revoke verification") : '<form data-op="verify">' + '<label>Private verification reference<input name="evidenceRef" required></label><label>Valid through<input name="expires" type="date" required></label>' + consent("I checked this partner and found no disqualifying issue.") + "<button>Record review</button></form>"}
+ ${p.check && data.listed && !data.rooms.some((x) => x.peer === p.id) ? '<form data-op="invite">' + '<label>Shared project title<input name="title" required></label>' + consent("Share this title with the selected partner.") + "<button>Invite partner</button></form>" : ""}</details>`,
+   )
+   .join("")}
+ ${data.rooms
+   .map(
+     (
+       x,
+       i,
+     ) => `<div class="result" data-room-index="${i}"><h3>${esc(x.title)} · ${esc(title(x.peer))}</h3><p>${esc(x.state)} · ${x.verified ? "Both verifications recorded" : "Waiting for both verifications"}</p>
+ ${x.incoming && x.verified && x.state === "Pending" ? '<form data-op="accept">' + consent("I approve this shared workspace.") + "<button>Accept invitation</button></form>" : ""}
+ ${x.verified && x.state === "Active" ? '<form data-op="share">' + '<label>Draft passage<textarea name="passage" required></textarea></label>' + consent("Release this passage to the named partner.") + "<button>Share draft</button></form>" : ""}
+ ${x.entries.map((v) => "<p>" + esc(v.author) + " · " + esc(new Date(v.at * 1000).toLocaleString()) + "</p><pre>" + esc(v.body) + "</pre>").join("")}
+ ${action("end", "End collaboration")}</div>`,
+   )
+   .join("")}`,
+  );
+  for (const el of content.querySelectorAll("[data-peer],[data-room-index]")) {
+    const room = data.rooms[el.dataset.roomIndex],
+      base = room
+        ? { room: room.id, version: room.version }
+        : { listing: data.partners[el.dataset.peer].id };
+    el.querySelectorAll("form").forEach(
+      (f) =>
+        (f.onsubmit = (e) => {
+          e.preventDefault();
+          const v = Object.fromEntries(new FormData(f));
+          submit(
+            f.dataset.op,
+            {
+              ...base,
+              ...v,
+              body: v.passage,
+              evidence: v.evidenceRef,
+              consent: v.consent === "on",
+            },
+            e.submitter,
+          );
+        }),
+    );
+    el.querySelectorAll("[data-command]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (confirm("Revoke access to shared drafts?"))
+            submit(b.dataset.command, base, b);
+        }),
+    );
   }
 }

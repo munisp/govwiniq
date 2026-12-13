@@ -1,4 +1,4 @@
-image: "registry.example.invalid/govwiniq:v0.10.0"
+image: "registry.example.invalid/govwiniq:v0.11.0"
 runtimeSecret: govwiniq-runtime
 hostname: govwiniq.example.invalid
 tlsSecret: govwiniq-tls

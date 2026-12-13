@@ -50,3 +50,14 @@ BRAVE_SEARCH_KEY=
 BID_STATE_DOMAINS=
 BID_LOCAL_DOMAINS=
 BID_INTL_DOMAINS=
+# Optional, single-workspace read access. Use rotating credentials from secret management.
+CRM_TENANT=
+# Leave blank for preview-only imports. Set Salesforce or Dynamics for daily writes.
+CRM_DAILY_SOURCE=
+SF_HOST=
+SF_TOKEN=
+DYNAMICS_HOST=
+DYNAMICS_TOKEN=
+GRAPH_DRIVE=
+GRAPH_FOLDER=
+GRAPH_TOKEN=

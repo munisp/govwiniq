@@ -16,3 +16,5 @@
 .reviewCard{border:1px solid #dde6f2;padding:18px;border-radius:12px}
 .reviewCard blockquote{margin:10px 0;border-left:3px solid #9eade7;padding:6px 12px;color:#475365;background:#f6f9fb}
 #analysisContent form{margin:14px 0 28px}#analysisContent form button{margin-top:12px}
+#crmRoot small{display:block;margin:0;color:#546779;letter-spacing:0}#crmRoot .crmMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;margin:18px 0}#crmRoot .crmMetrics div{background:#eff4fa;padding:14px;border-radius:12px}#crmRoot .crmMetrics strong{font-size:24px}
+#crmRoot form{padding:16px 0}#crmRoot .crmItem{display:flex;text-align:left;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:15px 12px;margin:7px 0;overflow-wrap:anywhere}#crmRoot .crmItem b{display:block;font-size:16px;margin:5px 0}#crmRoot .crmItem span:last-child{text-align:right}#crmRoot .crmItem small{margin:6px 0}#crmRoot .crmItem span{min-width:0}#crmRoot #crmView{margin-top:16px}#crmRoot .hero p{margin:6px 0}#crmRoot .hero b{font-size:14px}

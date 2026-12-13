@@ -22,7 +22,7 @@ function assistant(row){
    if(gen!==generation)return
    if(data.rev!==state.rev)throw Error('Refresh the workspace before requesting a draft.')
    const provider=select(Object.entries(data.providers))
-   const mode=select([['draft','Draft a response'],['critique','Review a draft'],['questions','Clarification questions']])
+   const mode=select([['draft','Draft a response'],['critique','Review a draft'],['questions','Clarification questions'],['translate_en','Translate requirement to English'],['translate_fr','Translate requirement to French'],['translate_pt','Translate requirement to Portuguese'],['translate_ar','Translate requirement to Arabic']])
    options.replaceChildren(field('Model',provider),field('Task',mode),node('p',data.remaining+' of '+data.limit+' requests remaining today. Only checked text is included.'))
    const inputs=[]
    for(const [id,value] of Object.entries(data.sources)){
@@ -34,6 +34,7 @@ function assistant(row){
    const status=node('div')
    const reset=()=>{confirm.checked=false}
    for(const element of [...inputs,mode,provider])element.onchange=reset
+   mode.onchange=()=>{reset();for(const i of inputs)if(i.value!=='R'){i.disabled=mode.value.startsWith('translate_');if(i.disabled)i.checked=false}}
    const submit=button('Request assistance',async()=>{
     if(!confirm.checked){status.textContent='Confirm the source selection first.';return}
     const sources=inputs.filter(x=>x.checked).map(x=>x.value)

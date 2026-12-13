@@ -1,0 +1,3 @@
+account,name,email,role,phone,blocked
+Example Agency,Example Buyer,buyer@example.invalid,Program lead,,no
+Example Partner,Example Delivery Lead,delivery@example.invalid,Delivery manager,,yes

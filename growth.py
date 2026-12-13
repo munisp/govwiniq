@@ -329,7 +329,7 @@ def directory(q, t, p, actor, now):
         )
         card = {k: text(p, k) for k in ("company", "country", "skills", "contact")}
         q(
-            "INSERT INTO team_directory VALUES(?,?,?,?) ON CONFLICT(tenant) DO UPDATE SET body=excluded.body,expires=excluded.expires",
+            "INSERT INTO team_directory VALUES(?,?,?,?) ON CONFLICT(tenant) DO UPDATE SET listing=excluded.listing,body=excluded.body,expires=excluded.expires",
             (t, uuid.uuid4().hex, json.dumps(card), now + 90 * 86400),
         )
     elif op == "withdraw":

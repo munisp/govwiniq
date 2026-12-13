@@ -94,6 +94,46 @@ class Assistance(unittest.TestCase):
                 self.assertNotIn("hidden", item.text)
         self.assertEqual(self.c.get("/api").json["rev"], 0)
 
+    def test_interview_and_languages(self):
+        data = dict(
+            **self.fields, lens="Technical", answer="This is a private interview answer"
+        )
+        self.assertEqual(
+            self.c.post("/interview", json={**data, "consent": False}).status_code, 403
+        )
+        with patch("models.requests.post") as post:
+            result = output(self.source)
+            result["citations"].append(dict(source="A", quote=data["answer"]))
+            post.return_value.status_code = 200
+            post.return_value.json.return_value = dict(
+                choices=[
+                    dict(finish_reason="stop", message=dict(content=json.dumps(result)))
+                ]
+            )
+            self.assertEqual(self.c.post("/interview", json=data).status_code, 200)
+            with main.db() as q:
+                row = q(
+                    "SELECT selection,result FROM assistance WHERE tenant=? AND mode='interview'",
+                    (self.t,),
+                ).fetchone()
+                self.assertEqual(tuple(row), ("[]", ""))
+            for mode in models.TRANSLATIONS:
+                self.assertEqual(
+                    self.enqueue(mode=mode, sources=["R", "D"]).status_code, 400
+                )
+                task = self.enqueue(mode=mode).json["job"]
+                result = output(self.source)
+                post.return_value.json.return_value = dict(
+                    choices=[
+                        dict(
+                            finish_reason="stop",
+                            message=dict(content=json.dumps(result)),
+                        )
+                    ]
+                )
+                self.process()
+                self.assertEqual(self.poll(task).json["state"], "review")
+
     def test_adoption(self):
         jid = self.enqueue().json["job"]
         with patch("models.infer", return_value=output(self.source)):

@@ -3,7 +3,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from flask import Flask, request, jsonify, send_from_directory, abort
 import domain as d
-import panel, strategy, growth
+import panel, strategy, growth, crm, crm_sync, teaming
 import feeds, discovery, studio, readiness_bid as rb
 import advisor, models
 import ops, integrations, packet, capture, stream, watchlist
@@ -62,6 +62,9 @@ with db() as q:
     panel.init(q)
     strategy.init(q)
     growth.init(q)
+    crm.init(q)
+    crm_sync.init(q)
+    teaming.init(q)
 
 
 @app.before_request
@@ -156,6 +159,9 @@ discovery.install(
 )
 
 
+crm.install(app, db, lambda: identity(), dsn)
+teaming.install(app, db, lambda: identity(), dsn)
+crm_sync.install(app, db, lambda: identity(), dsn)
 growth.install(app, db, lambda: identity(), dsn, today)
 panel.install(app, db, lambda: identity(), dsn)
 strategy.install(app, db, lambda: identity(), dsn, today)
@@ -606,6 +612,8 @@ def sweep():
             os.getenv("REQUIRE_PAYMENT", "1" if issuer else "0") == "1",
         )
         growth.daily(db, tenant, today())
+        crm.sweep(db, tenant, dsn)
+        crm_sync.daily(db, tenant, dsn)
     agents.work(db, 5)
     ops.drain(db)
 

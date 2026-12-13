@@ -19,6 +19,7 @@ async function sync(fields){
  $("registry").disabled=false
  document.title=$("brand").textContent=state.brand
  $("growth").disabled=false
+ $("crm").disabled=false
  $("matches").disabled=false
  $('servicesBtn').hidden=!state.admin
  if(fields&&action==='new'){selected=state.history[0]?.ref;$('search').value=''}
@@ -51,6 +52,7 @@ function render(){
  if(r&&window.studioTools)studioTools(r)
  if(r&&window.registrationTools)registrationTools(r)
  if(r&&window.strategyTools)strategyTools(r)
+ if(r&&window.relationships){const btn=node("button","Linked CRM records");btn.onclick=()=>protect(()=>relationships("Overview","","","",r.id),btn);$("panel").querySelector(".actions").append(btn)}
  if(r)$('save').onclick=()=>download(r.id+'.txt',r.report)
 }
 const modal=document.querySelector('dialog'),form=document.querySelector('form')

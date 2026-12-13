@@ -1,6 +1,8 @@
 # TenderLattice
 
-**Version 0.10.0 • production candidate, launch blocked**
+**Version 0.11.0 • production candidate, launch blocked**
+
+Start with [CRM, cases and integrations](docs/CRM.md) for version 0.11 and the [contact import example](docs/contacts-example.csv).
 
 Start with the [TenderLattice growth desk and subscription guide](docs/GROWTH.md) for version 0.10.
 

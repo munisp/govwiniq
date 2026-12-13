@@ -66,6 +66,89 @@ def route(provider):
 
 
 def install(app, db, identity, dsn):
+    @app.post("/interview")
+    def interview():
+        t, actor, roles = identity()
+        p = request.get_json()
+        if (
+            not isinstance(p, dict)
+            or not {"admin", "operator"} & set(roles)
+            or p.get("consent") is not True
+        ):
+            abort(403)
+        provider = p.get("provider")
+        if provider not in models.allowed(t):
+            abort(403)
+        lens = p.get("lens")
+        if lens not in ("Technical", "Program manager", "Commercial", "Compliance"):
+            abort(400)
+        a = p.get("answer")
+        if not isinstance(a, str) or not 8 <= len(a.strip()) <= 5000:
+            abort(422)
+        n = p.get("number")
+        subject = p.get("subject")
+        if type(n) != int or not isinstance(subject, str):
+            abort(400)
+        now = int(time.time())
+        with db() as q:
+            row = q(
+                "SELECT rev,body FROM spaces WHERE tenant=?"
+                + (" FOR UPDATE" if dsn else ""),
+                (t,),
+            ).fetchone()
+            if not row or p.get("rev") != row[0]:
+                abort(409)
+            quota = limit(q, t)
+            if not quota:
+                abort(app.response_class("Payment required", status=402))
+            try:
+                source = options(json.loads(row[1]), subject, n)["R"]
+            except ValueError:
+                abort(422)
+            used = q(
+                "SELECT count(*) FROM assistance WHERE tenant=? AND created>=?",
+                (t, now - now % 86400),
+            ).fetchone()[0]
+            if used >= quota:
+                abort(429)
+            # Only metering metadata is stored. No interview transcript or answer.
+            q(
+                "INSERT INTO assistance VALUES(?,?,?,?,?,?,?,?,?,?,'session',1,?,'',?,'',?)",
+                (
+                    uuid.uuid4().hex,
+                    t,
+                    subject,
+                    n,
+                    row[0],
+                    actor,
+                    provider,
+                    models.name(provider),
+                    "interview",
+                    "[]",
+                    now,
+                    now,
+                    route(provider),
+                ),
+            )
+        try:
+            answer = models.infer(
+                provider, "interview", dict(R=source, A=a.strip(), lens=lens)
+            )
+        except models.Unavailable:
+            abort(503)
+        except models.Invalid:
+            return dict(error="Evaluator output failed citation checks."), 422
+        with db() as q:
+            if (
+                not limit(q, t)
+                or provider not in models.allowed(t)
+                or not q(
+                    "SELECT 1 FROM spaces WHERE tenant=? AND rev=?", (t, row[0])
+                ).fetchone()
+            ):
+                abort(409)
+        return dict(model=models.name(provider), **answer)
+
     @app.route("/advisor", methods=["GET", "POST"])
     def access():
         t, actor, roles = identity()
@@ -144,6 +227,7 @@ def install(app, db, identity, dsn):
                 or not all(isinstance(k, str) and k in sources for k in selection)
                 or "R" not in selection
                 or (mode == "critique" and "D" not in selection)
+                or (mode in models.TRANSLATIONS and selection != ["R"])
             ):
                 abort(400)
             selection = json.dumps(sorted(set(selection)))
