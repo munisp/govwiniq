@@ -1,6 +1,8 @@
-# GovWinIQ 0.4.0 | Capture workflow and deployment
+# GovWinIQ 0.5.0 | Capture workflow and deployment
 
 **Release decision — synthetic staging only.** The project runs independently with its own Git history, application, workers, credentials, data and deployment chart. Use the working name internally pending brand clearance. This release implements a US contracting workflow. Manual pursuits and OCDS imports support USD and NGN. See ASSISTANT.md for the model worker and new features. No live Nigerian feed, exchange rate conversion or automatic government submission is enabled.
+
+See [Commissioning](COMMISSIONING.md) for the scheduled Nigerian package importer, offline history study, model benchmarks and operational checks.
 
 ## Run the software
 
@@ -46,10 +48,10 @@ Open [the local workspace](http://127.0.0.1:8112). The local demo uses a single 
 | Kafka consumer | Verifies event against SQL before recording the projection. Commits offset after SQL. Counts by workspace and action. Replayed IDs are ignored. Invalid records leave partition and offset for investigation. | Actual consumer read the local topic. Replay and mismatch cases tested. |
 | Redis | Latest event revision per workspace with an atomic monotonic update and one-hour expiry. Admin view and readiness check read it. | Local server verified. SQL stays authoritative. |
 | Stripe and TigerBeetle | Signed, price-checked USD invoices produce one journal entry per invoice. Optional deterministic TigerBeetle account and transfer replication with readback. | Signed fixtures and simulated SDK responses passed. Host denied io_uring so server check remains open. No real funds. |
-| APISIX and Keycloak | Ingress or v2 route, TLS configuration, request IDs, OIDC browser login, workspace roles and token checks | Six chart combinations rendered and native Kubernetes resources schema-checked. No live controllers, realm or gateway test. |
-| Analytics | PostgreSQL to Delta Lake, daily DataFusion totals to Parquet, separate sample geospatial job | Synthetic snapshot rerun successfully. Flink SQL, Spark/Sedona and optional Ray are separate assets requiring commissioning. |
+| APISIX and Keycloak | Ingress or v2 route, TLS configuration, request IDs, OIDC browser login, workspace roles and token checks | Ten chart combinations and local Keycloak token validation passed. Production controllers and gateway remain open. |
+| Analytics | PostgreSQL to Delta Lake, daily DataFusion totals to Parquet, separate sample geospatial job | Synthetic snapshot rerun successfully. Local Flink and Spark/Sedona passed. Distributed jobs and Ray remain open. |
 | AI and communications | Rules-based assignments and optional inference checklist with review queue. Optional signed operations webhook. | Model contract and webhook fixtures only in this release. No autonomous bid, outbound sales or partner commitment. |
-| Additional services | OpenSearch document PUT, optional Fluvio CLI and local Mojaloop preview | No live validation or settlement. OpenAppSec, Wazuh, OpenCTI and Kubecost require separate infrastructure and acceptance. |
+| Additional services | OpenSearch document PUT, optional Fluvio CLI and local Mojaloop preview | Local OpenSearch and Fluvio passed. No production validation or settlement. OpenAppSec, Wazuh, OpenCTI and Kubecost require separate infrastructure and acceptance. |
 
 ## Deployment and acceptance
 

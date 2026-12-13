@@ -2,7 +2,7 @@
 # Run on an isolated Linux host with the binaries in docs/PRODUCTION.md.
 set -eu
 if [[ ${1:-} != --isolated ]]; then
- exec env -i HOME="$HOME" PATH="$PATH" KAFKA_HOME="${KAFKA_HOME:?set Kafka distribution directory}" bash "$0" --isolated
+ exec env -i FLINK_HOME="${FLINK_HOME:-}" FLINK_KAFKA_JAR="${FLINK_KAFKA_JAR:-}" HOME="$HOME" PATH="$PATH" KAFKA_HOME="${KAFKA_HOME:?set Kafka distribution directory}" bash "$0" --isolated
 fi
 python - <<'PY'
 import socket
@@ -60,5 +60,9 @@ main.dsn=url
 suite=unittest.defaultTestLoader.discover('.',pattern='test_*.py')
 assert unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful()
 PY
+PYTHONPATH="$PWD" python checks/recovery.py
 export KAFKA=127.0.0.1:19092 REDIS_URL=redis://127.0.0.1:16382/0
 python integration_check.py
+if [[ -n "$FLINK_HOME" && -n "$FLINK_KAFKA_JAR" ]]; then
+    python checks/flink.py
+fi

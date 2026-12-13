@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Dedicated GovWinIQ inference nodes for an existing EKS cluster
+Parameters:
+  ClusterName: {Type: String}
+  PrivateSubnets: {Type: "List<AWS::EC2::Subnet::Id>"}
+  NodeRoleArn: {Type: String}
+  GPUInstance: {Type: String, Description: "Select a supported NVIDIA instance with enough aggregate VRAM for the chosen precision and context."}
+  DesiredNodes: {Type: Number, Default: 0, AllowedValues: [0,1,2]}
+Resources:
+  QwenPool:
+    Type: AWS::EKS::Nodegroup
+    Properties:
+      ClusterName: {Ref: ClusterName}
+      NodeRole: {Ref: NodeRoleArn}
+      Subnets: {Ref: PrivateSubnets}
+      InstanceTypes: [{Ref: GPUInstance}]
+      AmiType: AL2023_x86_64_NVIDIA
+      CapacityType: ON_DEMAND
+      DiskSize: 200
+      Labels: {govwiniq-pool: inference}
+      Taints: [{Key: govwiniq-pool, Value: inference, Effect: NO_SCHEDULE}]
+      ScalingConfig:
+        MinSize: 0
+        MaxSize: 2
+        DesiredSize: {Ref: DesiredNodes}
+      Tags: {Application: GovWinIQ, Workload: inference}
+Outputs:
+  Pool: {Value: {Ref: QwenPool}}

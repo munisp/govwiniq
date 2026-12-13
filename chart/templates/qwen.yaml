@@ -17,6 +17,10 @@ spec:
     metadata: {labels: {app: govwiniq, role: inference}}
     spec:
       automountServiceAccountToken: false
+      {{- if $v.dedicatedPool }}
+      nodeSelector: {govwiniq-pool: inference}
+      tolerations: [{key: govwiniq-pool, operator: Equal, value: inference, effect: NoSchedule}]
+      {{- end }}
       terminationGracePeriodSeconds: 120
       securityContext: {fsGroup: 10001, runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:

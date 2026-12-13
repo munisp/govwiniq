@@ -25,6 +25,8 @@ for schedule in ("temporal", "cron"):
             "-f",
             "deploy/qwen-private.yaml",
             "--set-string",
+            "fluvioConfigSecret=fixture-fluvio,localQwen.dedicatedPool=true",
+            "--set-string",
             "localQwen.image=example.invalid/vllm@sha256:" + "0" * 64,
         ],
     ):
@@ -41,4 +43,5 @@ for schedule in ("temporal", "cron"):
                     assert any(m["name"] == "trust" for m in c["volumeMounts"])
                 if c["name"] == "inference":
                     assert "nvidia.com/gpu" in c["resources"]["limits"]
+                    assert x["spec"]["template"]["spec"]["nodeSelector"]["govwiniq-pool"] == "inference"
         print("PASS", schedule, len(docs))

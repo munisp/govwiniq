@@ -34,3 +34,6 @@ TB_CREATE_ACCOUNTS=no
 TB_BACKFILL=no
 FLUVIO=
 AUTOMATION_TENANT=
+# Approved full release package URL (not an HTML catalog)
+NG_OCDS_URL=
+NG_OCDS_TENANT=

@@ -57,6 +57,9 @@ spec:
             {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
             - {name: QWEN4_CA, value: /trust/ca.crt}
             {{- end }}
+            {{- if and (eq $role "outbox") $.Values.fluvioConfigSecret }}
+            - {name: HOME, value: /tmp}
+            {{- end }}
             - {name: KAFKA_CONSUMER, value: {{ ternary "1" "0" $.Values.consumer | quote }}}
             - {name: MODE, value: "deployed"}
             - {name: SCHEDULER, value: {{ $.Values.scheduler | quote }}}
@@ -69,6 +72,9 @@ spec:
             requests: {cpu: 250m, memory: 384Mi}
             limits: {cpu: "2", memory: 1536Mi}
           volumeMounts:
+            {{- if and (eq $role "outbox") $.Values.fluvioConfigSecret }}
+            - {name: fluvio, mountPath: /tmp/.fluvio, readOnly: true}
+            {{- end }}
             - {name: scratch, mountPath: /tmp}
             {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
             - {name: trust, mountPath: /trust, readOnly: true}
@@ -93,6 +99,9 @@ spec:
           command: ["python","worker.py","serve"]
           {{- end }}
       volumes:
+        {{- if and (eq $role "outbox") $.Values.fluvioConfigSecret }}
+        - {name: fluvio, secret: {secretName: {{ $.Values.fluvioConfigSecret | quote }}, defaultMode: 0440}}
+        {{- end }}
         - {name: scratch, emptyDir: {sizeLimit: 256Mi}}
         {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
         - {name: trust, configMap: {name: {{ $.Values.localQwen.caConfig }}}}

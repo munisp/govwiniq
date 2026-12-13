@@ -3,6 +3,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from flask import Flask, request, jsonify, send_from_directory, abort
 import domain as d
+import feeds
 import advisor, models
 import ops, integrations, packet, capture, stream, watchlist
 from flask import send_file
@@ -169,6 +170,8 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                         )
                     ):
                         return s, n
+                    if action == "ocds" and p.get("_scheduled") and issuer and not billing.valid(q, tenant):
+                        raise ValueError("Inactive subscription")
                     p = {**p, "_actor": actor}
                     if issuer and action in ["evaluate", "review", "sign"]:
                         row = next(
@@ -385,6 +388,7 @@ def sweep():
     for (tenant,) in tenants:
         state, _ = change(tenant, "scheduler", "tick", {})
         watchlist.run(db, tenant, state, today(), change, bool(issuer))
+        feeds.run(db, tenant, today(), change, bool(issuer))
     agents.work(db, 5)
     ops.drain(db)
 

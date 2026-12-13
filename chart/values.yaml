@@ -1,4 +1,4 @@
-image: "registry.example.invalid/govwiniq:v0.4.0"
+image: "registry.example.invalid/govwiniq:v0.5.0"
 runtimeSecret: govwiniq-runtime
 hostname: govwiniq.example.invalid
 tlsSecret: govwiniq-tls
@@ -27,3 +27,5 @@ localQwen:
   caConfig: ""
   gpus: 2
   hostMemory: 64Gi
+  dedicatedPool: false
+fluvioConfigSecret: ""

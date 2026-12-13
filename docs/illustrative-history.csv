@@ -1,0 +1,5 @@
+id,agency,set_aside,value_band,incumbent,scored,submitted,decided,readiness,outcome
+demo1,Sample,Open,Small,No,2025-02-01T11:00Z,2025-02-02T11:00Z,2025-04-01T11:00Z,90,Won
+demo2,Sample,Open,Small,No,2025-03-01T11:00Z,2025-03-02T11:00Z,2025-05-01T11:00Z,64,Lost
+demo3,Sample,Open,Small,No,2025-04-01T11:00Z,2025-04-02T11:00Z,2025-06-01T11:00Z,82,Lost
+demo4,Sample,Open,Small,No,2025-05-01T11:00Z,2025-05-02T11:00Z,2025-07-01T11:00Z,76,Won

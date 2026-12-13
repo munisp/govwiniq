@@ -1,6 +1,16 @@
+import os
 from sedona.spark import SedonaContext
 
-spark = SedonaContext.create(SedonaContext.builder().getOrCreate())
+config = (
+    SedonaContext.builder()
+    .appName("GovWinIQ coverage")
+    .config("spark.ui.enabled", "false")
+)
+if os.getenv("SEDONA_JAR"):
+    config = config.config("spark.jars", os.environ["SEDONA_JAR"])
+if os.getenv("SPARK_MASTER"):
+    config = config.master(os.environ["SPARK_MASTER"])
+spark = SedonaContext.create(config.getOrCreate())
 spark.read.parquet("warehouse/bronze.parquet").createOrReplaceTempView("points")
 spark.sql(
     """WITH hubs AS (SELECT DISTINCT hub_lat, hub_lon FROM points),

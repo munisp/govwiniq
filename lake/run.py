@@ -1,6 +1,6 @@
 """Distance and access analysis on synthetic or approved aggregated points only."""
 
-import csv, math, sys, pathlib, json
+import os, csv, math, sys, pathlib, json
 import pyarrow as pa, pyarrow.parquet as pq
 from datafusion import SessionContext
 from deltalake import write_deltalake, DeltaTable
@@ -30,11 +30,15 @@ if __name__ == "__main__":
         rows = list(csv.DictReader(f))
     pq.write_table(pa.Table.from_pylist(rows), path / "bronze.parquet")
     if "--ray" in sys.argv:
+        address = os.environ.get("RAY_ADDRESS", "")
+        if not address.startswith("ray://"):
+            raise ValueError("Supply an approved Ray Client cluster address")
         import ray
 
-        ray.init()
+        ray.init(address=address)
         fn = ray.remote(measure)
         clean = ray.get([fn.remote(x) for x in rows])
+        ray.shutdown()
     else:
         clean = list(map(measure, rows))
     write_deltalake(str(path / "silver"), pa.Table.from_pylist(clean), mode="overwrite")

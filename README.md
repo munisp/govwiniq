@@ -1,6 +1,8 @@
 # GovWinIQ
 
-**Version 0.4.0 • independent synthetic staging release**
+**Version 0.5.0 • production candidate, launch blocked**
+
+See [Commissioning and measured results](docs/COMMISSIONING.md) for the live acceptance procedure and outstanding dependencies.
 
 Read [Qwen4, Amazon Ergo and tender imports](docs/ASSISTANT.md) for the 0.4 release.
 

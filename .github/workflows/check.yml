@@ -15,6 +15,8 @@ jobs:
           go-version: '1.24'
       - run: pip install -r requirements.txt -r optional.txt
       - run: make build test lake
+      - run: python history.py docs/illustrative-history.csv && for f in deploy/*.sh; do bash -n "$f"; done
+      - run: if python commission.py /nonexistent; then exit 1; else test "$?" = 2; fi
       - run: docker build -t govwiniq:ci .
       - uses: azure/setup-helm@v4
         with: {version: v3.17.3}
