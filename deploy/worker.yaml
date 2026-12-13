@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: govwiniq-worker}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: govwiniq-worker}
+  template:
+    metadata:
+      labels: {app: govwiniq-worker}
+    spec:
+      containers:
+      - name: temporal
+        image: govwiniq:pilot
+        command: ["python","worker.py"]
+        envFrom: [{secretRef: {name: govwiniq-runtime}}]

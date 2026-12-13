@@ -1,0 +1,393 @@
+from common import *
+import re, urllib.request, urllib.parse, json
+
+slug = "govwiniq"
+admin = ["sign", "review", "decision", "outcome"]
+
+
+def blank():
+    return dict(items=[], library=[], capabilities="", partners=[], watch=[])
+
+
+def seed(t):
+    s = blank()
+    s["capabilities"] = "FHIR, Medicaid, cloud, data quality, interoperability"
+    for i, (name, agency, need) in enumerate(
+        [
+            (
+                "Medicaid data quality",
+                "State Health • Demo",
+                "The vendor shall validate encounter files.\nProvide a FHIR interoperability plan.\nInclude two references and price schedule.",
+            ),
+            (
+                "Cloud operations",
+                "Agency B • Demo",
+                "Vendor must support cloud migration.\nDescribe continuity and staffing.",
+            ),
+            (
+                "Facilities maintenance",
+                "County C • Demo",
+                "Submit a facilities management plan.",
+            ),
+        ]
+    ):
+        apply(
+            s,
+            "new",
+            dict(
+                name=name,
+                agency=agency,
+                due=str(t + dt.timedelta(days=7 + i * 9)),
+                scope=need,
+                source="Sample L/M",
+                eligibility="Unknown",
+            ),
+            t,
+        )
+    r = s["items"][0]
+    apply(
+        s,
+        "evidence",
+        dict(
+            id=r["id"],
+            number="1",
+            owner="Capture lead",
+            proof="Demo project • acceptance report §3",
+            response="Reconcile encounter totals to source controls and route exceptions to the state analyst.",
+        ),
+        t,
+    )
+    return s
+
+
+def lines(v):
+    return [
+        dict(line=i + 1, body=x.strip())
+        for i, x in enumerate(v.splitlines())
+        if x.strip()
+    ]
+
+
+def tags(v):
+    return [x.strip().lower() for x in v.split(",") if x.strip()]
+
+
+def tick(s, t):
+    changed = False
+    for r in s["items"]:
+        days = (dt.date.fromisoformat(r["due"]) - t).days
+        alert = (
+            "Deadline passed"
+            if days < 0
+            else "Due within 72h • verify time" if days <= 3 else ""
+        )
+        if r.get("alert") != alert:
+            r["alert"] = alert
+            changed = True
+    return changed
+
+
+def sam(p, t):
+    key = os.getenv("SAM_API_KEY")
+    require(key, "Configure SAM_API_KEY on the server first.")
+    q = dict(
+        api_key=key,
+        postedFrom=(t - dt.timedelta(days=14)).strftime("%m/%d/%Y"),
+        postedTo=t.strftime("%m/%d/%Y"),
+        title=text(p, "query"),
+        limit=50,
+        offset=0,
+    )
+    try:
+        with urllib.request.urlopen(
+            "https://api.sam.gov/opportunities/v2/search?" + urllib.parse.urlencode(q),
+            timeout=15,
+        ) as f:
+            return json.load(f)["opportunitiesData"]
+    except Exception:
+        raise ValueError(
+            "SAM.gov request failed. Check credential and quota."
+        ) from None
+
+
+def apply(s, a, p, t):
+    if a == "recompete":
+        s["watch"].append(
+            dict(
+                name=text(p, "name"),
+                holder=text(p, "holder"),
+                end=str(date(p, "end")),
+                source=text(p, "source"),
+            )
+        )
+    elif a == "profile":
+        s["capabilities"] = text(p, "skills", 2000)
+    elif a == "sam":
+        count = 0
+        for v in sam(p, t):
+            if not v.get("responseDeadLine") or any(
+                x["source"] == v["noticeId"] for x in s["items"]
+            ):
+                continue
+            try:
+                due = dt.date.fromisoformat(v["responseDeadLine"][:10])
+            except ValueError:
+                continue
+            if due < t:
+                continue
+            apply(
+                s,
+                "new",
+                dict(
+                    name=v["title"][:250],
+                    agency=(v.get("fullParentPathName") or "Check SAM.gov")[:250],
+                    due=str(due),
+                    source=v["noticeId"],
+                    scope="Import solicitation and amendments before review",
+                    eligibility="Unknown",
+                ),
+                t,
+            )
+            s["items"][-1]["pending"] = True
+            count += 1
+        require(count, "No new dated notices found")
+    elif a in ["library", "partner"]:
+        s["library" if a == "library" else "partners"].append(
+            dict(
+                name=text(p, "name"),
+                skills=text(p, "skills"),
+                proof=text(p, "proof", 3000),
+            )
+        )
+    elif a == "new":
+        src = text(p, "source")
+        require(
+            not any(x["source"] == src and x["name"] == p["name"] for x in s["items"]),
+            "Duplicate solicitation",
+        )
+        r = dict(
+            id=uid(),
+            name=text(p, "name"),
+            agency=text(p, "agency"),
+            source=src,
+            req=lines(text(p, "scope", 180000)),
+            due=str(date(p, "due")),
+            eligibility="Unknown",
+            state="Assess",
+            rates=[],
+            versions=[],
+            pending=False,
+        )
+        require(len(r["req"]) <= 1500, "Split the requirements into smaller sections")
+        s["items"].append(r)
+    else:
+        r = find(s["items"], p)
+        require(r["state"] not in ["Won", "Lost", "No bid"], "Closed pursuit")
+        if a == "outcome":
+            require(r["state"] == "Submitted" and p["result"] in ["Won", "Lost"])
+            r.update(state=p["result"], lessons=text(p, "lessons", 4000))
+            return
+        require(r["state"] != "Submitted")
+        if a == "decision":
+            if p["choice"] == "No bid":
+                r.update(state="No bid", reason=text(p, "reason"))
+                return
+            require(
+                p["choice"] == "Submitted" and ready(r, t),
+                "Resolve all gates and review before recording submission",
+            )
+            r.update(state="Submitted", confirmation=text(p, "reason"))
+            return
+        if a == "amend":
+            scope = lines(text(p, "scope", 180000))
+            require(len(scope) <= 1500)
+            r["versions"].append(dict(req=r["req"], due=r["due"], source=r["source"]))
+            r.update(
+                req=scope,
+                due=str(date(p, "due")),
+                source=text(p, "source"),
+                pending=False,
+                eligibility="Unknown",
+                state="Assess",
+            )
+        elif a == "qualify":
+            require(p["eligibility"] in ["Eligible", "Ineligible", "Unknown"])
+            r.update(
+                eligibility=p["eligibility"], basis=text(p, "basis"), state="Assess"
+            )
+        elif a == "rate":
+            hours = int(text(p, "hours"))
+            require(0 < hours <= 1000000)
+            r["rates"].append(
+                dict(role=text(p, "role"), hours=hours, rate=cents(p, "rate"))
+            )
+            r["state"] = "Assess"
+        elif a == "clear":
+            r["rates"] = []
+            r["state"] = "Assess"
+        elif a in ["evidence", "review"]:
+            i = int(text(p, "number"))
+            require(1 <= i <= len(r["req"]) and not r["pending"])
+            x = r["req"][i - 1]
+            if a == "evidence":
+                x.update(
+                    owner=text(p, "owner"),
+                    proof=text(p, "proof", 3000),
+                    response=text(p, "response", 6000),
+                    approved=False,
+                )
+            else:
+                require("response" in x)
+                x.update(
+                    approved=p["verdict"] == "Accept",
+                    feedback=text(p, "feedback", 2000),
+                )
+            r["state"] = "Assess"
+        elif a == "sign":
+            require(
+                gates(r, t),
+                "Check eligibility, price, source, dates and every requirement",
+            )
+            r.update(state="Reviewed", review=text(p, "review", 2000))
+        else:
+            raise ValueError("Unknown action")
+    tick(s, t)
+
+
+def gates(r, t):
+    return (
+        not r["pending"]
+        and r["eligibility"] == "Eligible"
+        and r["due"] >= str(t)
+        and bool(r["rates"])
+        and all(x.get("approved") for x in r["req"])
+    )
+
+
+def ready(r, t):
+    return gates(r, t) and r["state"] == "Reviewed"
+
+
+def view(s, t):
+    rows = []
+    won = lost = 0
+    for r in s["items"]:
+        scope = r["name"] + " " + " ".join(x["body"] for x in r["req"])
+        matches = lambda v: [k for k in tags(v) if k in scope.lower()]
+        skills = matches(s["capabilities"])
+        den = max(len(tags(s["capabilities"])), 1)
+        ok = sum(bool(x.get("approved")) for x in r["req"])
+        n = len(r["req"])
+        score = engine(
+            [ok, n, len(skills), den], 80 * ok // n + 20 * len(skills) // den
+        )
+        price = sum(x["rate"] * x["hours"] for x in r["rates"])
+        state = r["state"]
+        won += state == "Won"
+        lost += state == "Lost"
+        actions = (
+            []
+            if state in ["Won", "Lost", "No bid"]
+            else (
+                ["outcome"]
+                if state == "Submitted"
+                else [
+                    "qualify",
+                    "amend",
+                    "evidence",
+                    "review",
+                    "rate",
+                    "clear",
+                    "sign",
+                    "decision",
+                ]
+            )
+        )
+        status = (
+            state
+            if state != "Assess"
+            else (
+                "Blocked"
+                if r["eligibility"] == "Ineligible"
+                else (
+                    "Check eligibility"
+                    if r["eligibility"] == "Unknown"
+                    else "In review"
+                )
+            )
+        )
+        summary = f"{ok}/{n} reviewed • {r['eligibility']} • {r.get('basis','Check set-aside, vehicle and certifications')}\nMatched capabilities: {', '.join(skills) or 'None'}\nLabor subtotal {money(price)} • {len(r['versions'])} prior versions\n{r['alert']}"
+        report = [
+            r["name"],
+            r["agency"],
+            r["source"] + " • " + r["due"],
+            summary,
+            "RESPONSE WORKSHEET • verify against original including amendments",
+        ]
+        for i, x in enumerate(r["req"], 1):
+            report.extend(
+                [
+                    f"\n{i}. L{x['line']} | {x['body']}",
+                    x.get("owner", "Unassigned")
+                    + " • "
+                    + ("Accepted" if x.get("approved") else "Review needed"),
+                    x.get(
+                        "response",
+                        "[Describe method, measurable outcome and accountable lead]",
+                    ),
+                    "Evidence: " + x.get("proof", "Missing"),
+                    x.get("feedback", ""),
+                ]
+            )
+        from intelligence import guidance
+
+        report += [
+            "REVIEW COACH • suggestions only",
+            *guidance(r["req"], s["library"] + s["partners"]),
+        ]
+        report += ["LABOR"] + [
+            f"{x['role']} • {x['hours']} hours × {money(x['rate'])}" for x in r["rates"]
+        ]
+        for key in ["library", "partners"]:
+            report += [key.upper()] + [
+                x["name"] + " • " + x["proof"] for x in s[key] if matches(x["skills"])
+            ]
+        report.extend(
+            [r.get(k, "") for k in ["review", "confirmation", "lessons", "reason"]]
+        )
+        rows.append(
+            dict(
+                id=r["id"],
+                title=r["name"],
+                subtitle=r["agency"],
+                status=status,
+                value=str(score) + "/100",
+                meta=r["due"],
+                urgent=bool(r["alert"]) and "decision" in actions,
+                actions=actions,
+                score=score,
+                detail=summary,
+                report="\n".join(report),
+                matrix=r["req"],
+            )
+        )
+    return dict(
+        metrics=[
+            ["Pursuits", len(rows)],
+            ["Reviewed", sum(r["state"] == "Reviewed" for r in s["items"])],
+            ["Outcomes", won + lost],
+            ["Win rate", f"{100*won/(won+lost):.0f}%" if won + lost else "—"],
+        ],
+        rows=sorted(rows, key=lambda r: -r["score"]),
+        profile=s["capabilities"],
+        directory=s["library"]
+        + s["partners"]
+        + [
+            dict(
+                name=x["name"],
+                skills=x["holder"],
+                proof=f"Option end {x['end']} • {(dt.date.fromisoformat(x['end'])-t).days} days • verify follow-on • {x['source']}",
+            )
+            for x in s["watch"]
+        ],
+    )
