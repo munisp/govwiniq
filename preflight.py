@@ -73,6 +73,18 @@ def inspect(env, plans):
                 errors.append("Kafka needs TLS")
         except (ValueError, AttributeError):
             errors.append("Invalid Kafka options")
+    if env.get("ADVISOR_ENABLED") == "1" or env.get("QWEN4_URL") or env.get("ERGO_URL"):
+        import models
+
+        errors.extend(models.config_errors())
+        if not any(
+            env.get(k + "_URL") and env.get(k + "_TENANTS") for k in ("QWEN4", "ERGO")
+        ):
+            errors.append("No authorized advisor route")
+        if env.get("MODEL_URL"):
+            errors.append(
+                "Disable legacy background inference when using the consent-based assistant"
+            )
     return errors
 
 

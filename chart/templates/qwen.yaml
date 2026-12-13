@@ -1,0 +1,88 @@
+{{- $v := .Values.localQwen }}
+{{- if $v.enabled }}
+{{- if not (and .Values.advisor .Values.qwenTenants .Values.modelSecret $v.claim $v.tlsSecret $v.caConfig) }}
+{{- fail "Set advisor, qwenTenants, modelSecret, model volume, certificate and CA for local Qwen" }}
+{{- end }}
+{{- if or (lt (int $v.gpus) 1) (not (regexMatch "^.+@sha256:[0-9a-f]{64}$" $v.image)) }}
+{{- fail "Select GPUs and a verified vLLM image pinned by digest" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: govwiniq-qwen, labels: {app: govwiniq, role: inference}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: govwiniq, role: inference}}
+  template:
+    metadata: {labels: {app: govwiniq, role: inference}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 120
+      securityContext: {fsGroup: 10001, runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: inference
+          image: {{ $v.image | quote }}
+          command: ["vllm","serve","/models"]
+          args:
+            - --served-model-name
+            - {{ .Values.qwenModel | quote }}
+            - --tensor-parallel-size
+            - {{ $v.gpus | quote }}
+            - --host
+            - "0.0.0.0"
+            - --port
+            - "8443"
+            - --ssl-certfile
+            - /tls/tls.crt
+            - --ssl-keyfile
+            - /tls/tls.key
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: HF_HUB_OFFLINE, value: "1"}
+            - name: VLLM_API_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.modelSecret }}, key: QWEN4_KEY}
+          ports: [{name: https, containerPort: 8443}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
+          resources:
+            requests: {cpu: "4", memory: {{ $v.hostMemory | quote }}}
+            limits: {memory: {{ $v.hostMemory | quote }}, nvidia.com/gpu: {{ $v.gpus | quote }}}
+          startupProbe:
+            httpGet: {path: /health, scheme: HTTPS, port: https}
+            failureThreshold: 120
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /health, scheme: HTTPS, port: https}
+            timeoutSeconds: 5
+          volumeMounts:
+            - {name: weights, mountPath: /models, readOnly: true}
+            - {name: cert, mountPath: /tls, readOnly: true}
+            - {name: shared, mountPath: /dev/shm}
+            - {name: temp, mountPath: /tmp}
+      volumes:
+        - name: weights
+          persistentVolumeClaim: {claimName: {{ $v.claim }}, readOnly: true}
+        - name: cert
+          secret: {secretName: {{ $v.tlsSecret }}}
+        - {name: shared, emptyDir: {medium: Memory, sizeLimit: 8Gi}}
+        - {name: temp, emptyDir: {sizeLimit: 24Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: govwiniq-qwen}
+spec:
+  selector: {app: govwiniq, role: inference}
+  ports: [{port: 8443, targetPort: https}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: govwiniq-qwen}
+spec:
+  podSelector: {matchLabels: {app: govwiniq, role: inference}}
+  policyTypes: [Ingress, Egress]
+  egress: []
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: govwiniq, role: advisor}}
+      ports: [{protocol: TCP, port: 8443}]
+{{- end }}

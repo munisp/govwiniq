@@ -1,7 +1,7 @@
 {{- $name := .Chart.Name }}
 {{- if not (has .Values.scheduler (list "temporal" "cron")) }}{{ fail "choose temporal or cron" }}{{ end }}
-{{- range $role := list "api" "worker" "outbox" "consumer" }}
-{{- if and (or (ne $role "consumer") $.Values.consumer) (or (ne $role "worker") (eq $.Values.scheduler "temporal")) (or (ne $role "outbox") $.Values.outbox $.Values.dapr) }}
+{{- range $role := list "api" "worker" "outbox" "consumer" "advisor" }}
+{{- if and (or (ne $role "advisor") $.Values.advisor) (or (ne $role "consumer") $.Values.consumer) (or (ne $role "worker") (eq $.Values.scheduler "temporal")) (or (ne $role "outbox") $.Values.outbox $.Values.dapr) }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -45,8 +45,18 @@ spec:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities: {drop: ["ALL"]}
-          envFrom: [{secretRef: {name: {{ $.Values.runtimeSecret }}}}]
+          envFrom:
+            - secretRef: {name: {{ $.Values.runtimeSecret }}}
+            {{- if and $.Values.advisor (or (eq $role "api") (eq $role "advisor")) }}
+            - configMapRef: {name: {{ $name }}-models}
+            {{- end }}
+            {{- if and (eq $role "advisor") $.Values.modelSecret }}
+            - secretRef: {name: {{ $.Values.modelSecret }}}
+            {{- end }}
           env:
+            {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
+            - {name: QWEN4_CA, value: /trust/ca.crt}
+            {{- end }}
             - {name: KAFKA_CONSUMER, value: {{ ternary "1" "0" $.Values.consumer | quote }}}
             - {name: MODE, value: "deployed"}
             - {name: SCHEDULER, value: {{ $.Values.scheduler | quote }}}
@@ -60,6 +70,9 @@ spec:
             limits: {cpu: "2", memory: 1536Mi}
           volumeMounts:
             - {name: scratch, mountPath: /tmp}
+            {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
+            - {name: trust, mountPath: /trust, readOnly: true}
+            {{- end }}
 
           {{- if eq $role "api" }}
           ports: [{name: http, containerPort: 8080}]
@@ -70,6 +83,8 @@ spec:
             httpGet: {path: /health, port: http}
             initialDelaySeconds: 25
             timeoutSeconds: 4
+          {{- else if eq $role "advisor" }}
+          command: ["python","advisor.py"]
           {{- else if eq $role "consumer" }}
           command: ["python","stream.py"]
           {{- else if eq $role "outbox" }}
@@ -79,6 +94,9 @@ spec:
           {{- end }}
       volumes:
         - {name: scratch, emptyDir: {sizeLimit: 256Mi}}
+        {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
+        - {name: trust, configMap: {name: {{ $.Values.localQwen.caConfig }}}}
+        {{- end }}
         {{- end }}
 {{- end }}
 ---

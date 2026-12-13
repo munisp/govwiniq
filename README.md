@@ -1,6 +1,8 @@
 # GovWinIQ
 
-**Version 0.3.0 • independent synthetic staging release**
+**Version 0.4.0 • independent synthetic staging release**
+
+Read [Qwen4, Amazon Ergo and tender imports](docs/ASSISTANT.md) for the 0.4 release.
 
 Start with [Capture workflow and deployment](docs/PRODUCTION.md). This guide supersedes the 0.2 release instructions. The working name needs clearance before commercialization.
 

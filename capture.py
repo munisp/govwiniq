@@ -34,6 +34,12 @@ def plan(r, p, t):
         when.date().isoformat() == r["due"] and when > instant(t),
         "Cutoff must be future and match the notice's local due date.",
     )
+    notice = r.get("notice_info", {})
+    if notice.get("ocid"):
+        require(
+            when == dt.datetime.fromisoformat(notice["deadline"]),
+            "Cutoff must match the latest imported release",
+        )
     r["plan"] = dict(
         cutoff=when.isoformat(),
         lead=text(p, "lead"),
@@ -137,6 +143,7 @@ def fingerprint(r):
                 k: r.get(k)
                 for k in (
                     "source",
+                    "currency",
                     "agency",
                     "name",
                     "due",
@@ -163,6 +170,7 @@ def dashboard(s, t):
             open_bids.append(
                 dict(
                     id=r["id"],
+                    currency=r.get("currency", "USD"),
                     name=r["name"],
                     agency=r["agency"],
                     due=r["due"],
@@ -194,5 +202,10 @@ def dashboard(s, t):
             key=lambda x: (x["due"], x["hours"] if x["hours"] is not None else -1),
         ),
         agencies=agencies,
-        offer_total=sum(x["offer"] for x in open_bids),
+        offer_total=sum(x["offer"] for x in open_bids if x["currency"] == "USD"),
+        totals={
+            code: sum(x["offer"] for x in open_bids if x["currency"] == code)
+            for code in ("USD", "NGN")
+            if any(x["currency"] == code for x in open_bids)
+        },
     )

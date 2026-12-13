@@ -23,7 +23,7 @@ async function sync(fields){
  $('filter').innerHTML=['All statuses',...new Set(state.rows.map(r=>r.status))].map(s=>'<option>'+esc(s)+'</option>').join('')
  render()
 }
-const usd=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100)
+const cash=(n,currency)=>new Intl.NumberFormat('en-US',{style:'currency',currency}).format(n/100)
 function render(){
  let rows=state.rows.filter(r=>(!$('filter').selectedIndex||r.status===$('filter').value)&&[r.title,r.subtitle,r.meta,r.status].join(' ').toLowerCase().includes($('search').value.toLowerCase()))
  let r=rows.find(x=>x.id===selected)||rows[0]
@@ -33,14 +33,16 @@ function render(){
  $('panel').innerHTML=r?'<label>'+esc(r.status)+'</label><h2>'+esc(r.title)+'</h2><pre>'+esc(r.detail)+'</pre><div class="actions">'+buttons(r.actions)+'</div><details open><summary>'+cfg.report+'</summary><pre>'+esc(r.report)+'</pre><button id="save">Download worksheet</button></details>':'Select or add a record.'
  if(r){
    const c=r.capture,p=c.plan,active=r.actions.includes("sign")
+   const usd=n=>cash(n,r.currency)
    const plan=p.cutoff?'<strong>'+esc(p.lead)+'</strong> · '+esc(p.cutoff)+'<p>'+esc(p.channel)+' · '+esc(p.reference)+'</p><p>'+esc(p.strategy)+'</p><div class="numbers"><span>Offer<b>'+usd(p.offer)+'</b></span><span>Delivery<b>'+usd(c.delivery)+'</b></span><span>Contribution<b>'+usd(c.contribution)+'</b></span></div><p>Break-even win rate · '+(c.break_even==null?'No positive contribution':esc(c.break_even)+'%')+' based on '+usd(p.pursuit)+' bid cost</p>':''
    const changes=r.changes?'<details><summary>Amendment comparison · '+r.changes.unchanged+' unchanged</summary><pre>'+esc([...r.changes.added.map(x=>'+ '+x),...r.changes.removed.map(x=>'− '+x)].join('\n'))+'</pre></details>':''
-   const notice=r.notice_info?'<details><summary>SAM.gov notice fields</summary><pre>'+esc(JSON.stringify(r.notice_info,null,2))+'</pre></details>':''
+   const notice=r.notice_info?'<details><summary>Source notice fields</summary><pre>'+esc(JSON.stringify(r.notice_info,null,2))+'</pre></details>':''
    const rows=r.matrix.map((x,i)=>'<section class="criterion"><label>ROW '+(i+1)+' · '+(x.approved?'ACCEPTED':x.response?'DRAFT':'OPEN')+'</label><p>'+esc(x.body)+'</p><small>'+esc(x.owner||'Unassigned')+'</small>'+(x.evaluation?'<pre>'+esc(x.evaluation.factor)+' · '+x.evaluation.quality+'/5 · weight '+x.evaluation.weight+'\n'+esc(x.evaluation.rationale)+'</pre>':'')+(active?'<button data-num="'+(i+1)+'" data-act="'+(!x.response?'evidence':!x.approved?'review':'evaluate')+'">'+(!x.response?'Write':!x.approved?'Review':'Rate')+'</button>':'')+'</section>').join('')
    const checklist=active?(c.issues.length?'<ol>'+c.issues.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>':r.digest?'<a class="packet" href="/packet/'+r.id+'?digest='+r.digest+'">Download internal review ZIP</a><p>Contains confidential pricing and reviewer notes. Separate the Word draft before sharing.</p>':'<p>Ready for final review</p>'):''
    $('panel').querySelector('.actions').insertAdjacentHTML('beforebegin','<div class="brief">'+plan+'<label>RESPONSE QUALITY · '+(c.quality??'—')+' / 100 · '+c.rated+' OF '+r.matrix.length+' RATED</label>'+checklist+'</div>'+changes+notice+'<details><summary>Evaluation by requirement</summary>'+rows+'</details>')
  }
  if(state.directory)$('panel').innerHTML+='<details><summary>Profile & library</summary><pre>'+esc(state.profile)+'\n'+esc(state.directory.map(x=>[x.name,x.skills,x.proof].join(' • ')).join('\n'))+'</pre></details>'
+ if(r&&state.advisor_enabled&&r.actions.includes("evidence")){const assist=node("button","Proposal assistant");assist.className="primary";assist.id="assist";assist.onclick=()=>assistant(r);$("panel").querySelector(".actions").prepend(assist)}
  if(r&&state.demo===false&&!state.portal)$('panel').insertAdjacentHTML('beforeend','<p>Assignment ID • '+esc(r.id)+'</p>')
  if(r)$('save').onclick=()=>download(r.id+'.txt',r.report)
 }
@@ -49,6 +51,7 @@ function show(k){
  action=k;let [title,...fields]=cfg.forms[k];form.querySelector('h2').textContent=title
  $('inputs').innerHTML=fields.map(f=>{
  let [name,label,type='text']=f.split('|')
+ if(["plan","rate"].includes(k))label=label.replace("bid currency",state.rows.find(x=>x.id===selected)?.currency||"bid currency")
  let input=type==='long'?'<textarea required name="'+name+'"></textarea>':type.includes('/')?'<select required name="'+name+'"><option value="">Choose…</option>'+type.split('/').map(x=>'<option>'+esc(x)+'</option>').join('')+'</select>':'<input required name="'+name+'" type="'+type+'">'
  return '<label>'+esc(label)+input+'</label>'}).join('')
  form.querySelector('p').textContent='';modal.showModal()
@@ -71,7 +74,7 @@ document.onclick=e=>{
    num.closest("label").after(context)
    const update=()=>{
     const x=record.matrix[Number(num.value)-1]
-    context.textContent=x?[x.body,x.response,x.proof,x.feedback,x.evaluation?.rationale].filter(Boolean).join("\n"):"Enter a valid requirement number."
+    context.textContent=x?[x.body,x.response,x.proof,x.feedback,x.evaluation?.rationale,x.assistance?"Assisted by "+x.assistance.model+" · verify sources":""].filter(Boolean).join("\n"):"Enter a valid requirement number."
     if(action==="evidence")for(const key of ["owner","proof","response"])form.elements.namedItem(key).value=x?.[key]||""
    }
    num.oninput=update
@@ -83,7 +86,7 @@ document.onclick=e=>{
    for(const [k,v] of Object.entries(r.capture.plan)){
     form.elements.namedItem(k).value=['offer','other','pursuit'].includes(k)?v/100:v
    }
-   if(!r.capture.plan.cutoff)form.elements.namedItem('cutoff').value=r.meta+'T'
+   if(!r.capture.plan.cutoff)form.elements.namedItem("cutoff").value=r.notice_info?.deadline||r.meta+"T"
   }
  }
 }
@@ -135,7 +138,7 @@ $('plans').onclick=async()=>{
 }
 $('portfolio').onclick=()=>{
  const p=state.portfolio
- showPanel('<details><summary>Daily search history</summary><div id="searches"></div></details><label>ACTIVE PIPELINE</label><h2>'+usd(p.offer_total)+'</h2><p>Sum of planned offers. Excludes submitted and closed bids.</p>'+p.queue.map(x=>'<button class="task" data-id="'+esc(x.id)+'"><label>'+esc(x.due)+' · '+esc(x.lead)+'</label><strong>'+esc(x.name)+'</strong>'+esc(x.action)+'</button>').join('')+'<h2>Agency outcomes</h2>'+Object.entries(p.agencies).map(([name,x])=>'<section class="criterion"><strong>'+esc(name)+'</strong><p>'+x.Won+' won · '+x.Lost+' lost · '+x.Submitted+' awaiting result · '+x['No bid']+' declined</p>'+x.lessons.map(([n,l])=>'<pre>'+esc(n)+'\n'+esc(l)+'</pre>').join('')+'</section>').join(''))
+ showPanel('<details><summary>Daily search history</summary><div id="searches"></div></details><label>ACTIVE PIPELINE</label><h2>'+(Object.entries(p.totals).map(([code,n])=>cash(n,code)).join(' · ')||'No open bids')+'</h2><p>Sum of planned offers. Excludes submitted and closed bids.</p>'+p.queue.map(x=>'<button class="task" data-id="'+esc(x.id)+'"><label>'+esc(x.due)+' · '+esc(x.lead)+'</label><strong>'+esc(x.name)+'</strong>'+esc(x.action)+'</button>').join('')+'<h2>Agency outcomes</h2>'+Object.entries(p.agencies).map(([name,x])=>'<section class="criterion"><strong>'+esc(name)+'</strong><p>'+x.Won+' won · '+x.Lost+' lost · '+x.Submitted+' awaiting result · '+x['No bid']+' declined</p>'+x.lessons.map(([n,l])=>'<pre>'+esc(n)+'\n'+esc(l)+'</pre>').join('')+'</section>').join(''))
  const target=$("searches")
  call("/searches").then(x=>{
    target.append(node("p",x.enabled?"SAM.gov configured":"SAM.gov key required"))
@@ -181,3 +184,4 @@ async function loadStatus(){
  }
  }catch{out.replaceChildren(node("p","Status unavailable. Check your access and service health."))}
 }
+$("closeAssist").onclick=()=>$("assistant").close()

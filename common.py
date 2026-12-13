@@ -24,7 +24,7 @@ def cents(p, key):
         x = Decimal(text(p, key))
         if (
             not x.is_finite()
-            or not 0 < x <= 100000000
+            or not 0 < x <= 1000000000000
             or x != x.quantize(Decimal(".01"))
         ):
             raise ValueError("Enter a positive amount with up to two decimals")
@@ -33,8 +33,8 @@ def cents(p, key):
         raise ValueError("Invalid amount")
 
 
-def money(n):
-    return f"${n/100:,.2f}"
+def money(n, currency="USD"):
+    return ("NGN " if currency == "NGN" else "$") + f"{Decimal(n)/100:,.2f}"
 
 
 def find(rows, p):

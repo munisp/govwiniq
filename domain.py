@@ -3,7 +3,7 @@ import capture
 import re, urllib.request, urllib.parse, json
 
 slug = "govwiniq"
-admin = ["evaluate", "sign", "review", "decision", "outcome"]
+admin = ["ocds", "evaluate", "sign", "review", "decision", "outcome"]
 
 
 def blank():
@@ -131,7 +131,11 @@ def sam(p, t):
 
 
 def apply(s, a, p, t):
-    if a == "recompete":
+    if a == "ocds":
+        import procurement
+
+        procurement.ingest(s, p, t)
+    elif a == "recompete":
         s["watch"].append(
             dict(
                 name=text(p, "name"),
@@ -209,6 +213,7 @@ def apply(s, a, p, t):
             )
         )
     elif a == "new":
+        require(p.get("currency", "USD") in ("USD", "NGN"))
         src = text(p, "source")
         require(
             not any(x["source"] == src and x["name"] == p["name"] for x in s["items"]),
@@ -219,6 +224,7 @@ def apply(s, a, p, t):
             name=text(p, "name"),
             agency=text(p, "agency"),
             source=src,
+            currency=p.get("currency", "USD"),
             req=lines(text(p, "scope", 180000)),
             due=str(date(p, "due")),
             eligibility="Unknown",
@@ -256,6 +262,12 @@ def apply(s, a, p, t):
             capture.evaluate(r, p)
             r["req"][int(p["number"]) - 1]["evaluator"] = p.get("_actor", "local")
         elif a == "amend":
+            info = r.get("notice_info", {})
+            require(
+                info.get("status", "active") == "active"
+                and str(info.get("active", "yes")).lower() != "no",
+                "Notice inactive. Verify a newer release first.",
+            )
             scope = lines(text(p, "scope", 180000))
             require(len(scope) <= 1500)
             r["versions"].append(
@@ -302,6 +314,7 @@ def apply(s, a, p, t):
                 for field in ("feedback", "reviewer"):
                     x.pop(field, None)
                 x.update(
+                    assistance=p.get("_origin"),
                     author=p.get("_actor", "local"),
                     owner=text(p, "owner"),
                     proof=text(p, "proof", 3000),
@@ -357,6 +370,7 @@ def view(s, t):
         score = engine(
             [ok, n, len(skills), den], 80 * ok // n + 20 * len(skills) // den
         )
+        currency = r.get("currency", "USD")
         price = sum(x["rate"] * x["hours"] for x in r["rates"])
         state = r["state"]
         won += state == "Won"
@@ -394,7 +408,7 @@ def view(s, t):
                 )
             )
         )
-        summary = f"{ok}/{n} reviewed • {r['eligibility']} • {r.get('basis','Check set-aside, vehicle and certifications')}\nMatched capabilities: {', '.join(skills) or 'None'}\nLabor subtotal {money(price)} • {len(r['versions'])} prior versions\n{r['alert']}"
+        summary = f"{ok}/{n} reviewed • {r['eligibility']} • {r.get('basis','Check set-aside, vehicle and certifications')}\nMatched capabilities: {', '.join(skills) or 'None'}\nLabor subtotal {money(price,currency)} • {len(r['versions'])} prior versions\n{r['alert']}"
         stats = capture.summary(r, t)
         report = [
             r["name"],
@@ -437,7 +451,8 @@ def view(s, t):
             *guidance(r["req"], s["library"] + s["partners"]),
         ]
         report += ["LABOR"] + [
-            f"{x['role']} • {x['hours']} hours × {money(x['rate'])}" for x in r["rates"]
+            f"{x['role']} • {x['hours']} hours × {money(x['rate'],currency)}"
+            for x in r["rates"]
         ]
         for key in ["library", "partners"]:
             report += [key.upper()] + [
@@ -460,6 +475,7 @@ def view(s, t):
                 detail=summary,
                 report="\n".join(report),
                 matrix=r["req"],
+                currency=currency,
                 capture=capture.summary(r, t),
                 changes=r.get("changes"),
                 notice_info=r.get("notice_info"),

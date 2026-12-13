@@ -1,0 +1,12 @@
+# Combine with staging.yaml. Required image must be supplied by the operator.
+advisor: true
+modelSecret: govwiniq-model-keys
+qwenTenants: synthetic-pilot
+localQwen:
+  enabled: true
+  image: ""
+  claim: govwiniq-qwen-weights
+  tlsSecret: govwiniq-qwen-tls
+  caConfig: govwiniq-qwen-ca
+  gpus: 2
+  hostMemory: 64Gi

@@ -1,4 +1,4 @@
-image: "registry.example.invalid/govwiniq:v0.3.0"
+image: "registry.example.invalid/govwiniq:v0.4.0"
 runtimeSecret: govwiniq-runtime
 hostname: govwiniq.example.invalid
 tlsSecret: govwiniq-tls
@@ -11,3 +11,19 @@ outbox: false
 apisixRoute: false
 daprKafkaSecret: govwiniq-kafka
 consumer: false
+advisor: false
+modelSecret: ""
+qwenURL: ""
+qwenModel: "Qwen/Qwen4-35B-A3B"
+qwenTenants: ""
+ergoURL: ""
+ergoModel: "us.amazon.ergo-1.0"
+ergoTenants: ""
+localQwen:
+  enabled: false
+  image: ""
+  claim: ""
+  tlsSecret: ""
+  caConfig: ""
+  gpus: 2
+  hostMemory: 64Gi

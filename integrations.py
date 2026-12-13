@@ -335,6 +335,8 @@ def status(q, t):
         limits = {
             os.getenv("SCHEDULER", "temporal"): 900,
         }
+        if os.getenv("ADVISOR_ENABLED") == "1":
+            limits["advisor"] = 240
         if os.getenv("KAFKA_CONSUMER") == "1":
             limits["consumer"] = 90
         if os.getenv("OUTBOX_MODE") == "dedicated":

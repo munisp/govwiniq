@@ -1,4 +1,4 @@
-"""Read-only gate for the full staging deployment. Never prints credentials."""
+"""Staging gate. Optional --models makes billable synthetic requests. Never prints credentials."""
 
 import os, sys, json
 from preflight import inspect
@@ -71,5 +71,20 @@ if __name__ == "__main__":
         except Exception:
             print("Runtime observation unavailable", file=sys.stderr)
     result = assess(os.environ, *inputs)
+    if "--models" in sys.argv:
+        import models
+
+        result["models"] = {}
+        tenant = os.getenv("AUTOMATION_TENANT", "")
+        for provider in models.NAMES:
+            try:
+                if not tenant or provider not in models.allowed(tenant):
+                    raise ValueError()
+                result["models"][provider] = models.probe(provider)
+            except (ValueError, models.Invalid, models.Unavailable):
+                result["issues"].append(
+                    provider + " missing, unauthorized or failed synthetic inference"
+                )
+                result["decision"] = "BLOCKED"
     print(json.dumps(result, indent=2))
     sys.exit(2 if result["issues"] else 0)

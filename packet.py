@@ -74,8 +74,14 @@ def build(r, t, revision):
     b = io.BytesIO()
     doc.save(b)
     stats = domain.capture.summary(r, t)
-    price = [["Labor category", "Hours", "Loaded rate USD", "Cost USD"]] + [
-        [v["role"], v["hours"], money(v["rate"]), money(v["rate"] * v["hours"])]
+    code = r.get("currency", "USD")
+    price = [["Labor category", "Hours", "Loaded rate " + code, "Cost " + code]] + [
+        [
+            v["role"],
+            v["hours"],
+            money(v["rate"], code),
+            money(v["rate"] * v["hours"], code),
+        ]
         for v in r["rates"]
     ]
     for name, value in [
@@ -85,7 +91,7 @@ def build(r, t, revision):
         ("Contribution", stats["contribution"]),
         ("Pursuit", plan["pursuit"]),
     ]:
-        price.append([name, "", "", money(value)])
+        price.append([name, "", "", money(value, code)])
     files = {
         "response-draft.docx": b.getvalue(),
         "internal/compliance.csv": sheet(rows),
@@ -95,6 +101,12 @@ def build(r, t, revision):
                 version=r["source"],
                 revision=revision,
                 plan=plan,
+                currency=code,
+                assistance={
+                    str(i): x["assistance"]
+                    for i, x in enumerate(r["req"], 1)
+                    if x.get("assistance")
+                },
                 signer=r["signer"],
                 review=r["review"],
                 eligibility_basis=r["basis"],

@@ -3,6 +3,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from flask import Flask, request, jsonify, send_from_directory, abort
 import domain as d
+import advisor, models
 import ops, integrations, packet, capture, stream, watchlist
 from flask import send_file
 import access, billing, agents, specialist, requests
@@ -54,6 +55,7 @@ with db() as q:
     integrations.init(q)
     stream.init(q)
     watchlist.init(q)
+    advisor.init(q)
 
 
 @app.before_request
@@ -94,6 +96,7 @@ access.install(app, db, issuer)
 ops.install(app, identity, db)
 billing.install(app, db, identity, dsn)
 agents.install(app, db, identity)
+advisor.install(app, db, lambda: identity(), dsn)
 if os.getenv("MODE") == "deployed" and (
     not os.getenv("STRIPE_KEY")
     or not os.getenv("PUBLIC_URL", "").startswith("https://")
@@ -173,6 +176,8 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                         )
                         if actor in row.get("authors", []):
                             abort(403)
+                    if action == "evidence" and p.get("assistance"):
+                        p["_origin"] = advisor.provenance(q, tenant, actor, p, n)
                     d.apply(s, action, p, today())
                     if action in ["evidence"]:
                         row = next(r for r in s["items"] if r["id"] == p["id"])
@@ -272,6 +277,9 @@ def api():
         return jsonify(
             **display(s),
             admin="admin" in roles,
+            advisor_enabled=bool(
+                set(roles) & {"admin", "operator"} and models.allowed(tenant)
+            ),
             rev=n,
             history=s.get("history", []),
             demo=not issuer,
@@ -307,7 +315,7 @@ def packet_download(subject):
         if os.getenv(
             "REQUIRE_PAYMENT", "1" if issuer else "0"
         ) == "1" and not billing.valid(q, tenant):
-            abort(402)
+            abort(app.response_class("Payment required", status=402))
         row = q("SELECT rev,body FROM spaces WHERE tenant=?", (tenant,)).fetchone()
     if not row:
         abort(404)
@@ -401,5 +409,7 @@ if __name__ == "__main__":
                 except Exception:
                     app.logger.exception("Sweep failed")
 
+        if not issuer and models.allowed("sandbox"):
+            threading.Thread(target=advisor.serve, args=(db, dsn), daemon=True).start()
         threading.Thread(target=loop, daemon=True).start()
         app.run(host="127.0.0.1", port=int(os.getenv("PORT", "8112")), threaded=True)
