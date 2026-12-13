@@ -1,0 +1,9 @@
+image: "registry.example.invalid/govwiniq:v0.2.0"
+runtimeSecret: govwiniq-runtime
+hostname: govwiniq.example.invalid
+tlsSecret: govwiniq-tls
+ingressClass: apisix
+minReplicas: 2
+maxReplicas: 8
+dapr: false
+scheduler: temporal

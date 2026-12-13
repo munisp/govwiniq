@@ -50,6 +50,10 @@ with sync_playwright() as p:
                 act("decision", "Submitted", "external receipt")
                 act("outcome", "Won", "Debrief")
                 assert "100%" in page.locator("#stats").inner_text()
+                page.click("#jobs")
+                page.wait_for_selector("text=Agent queue")
+                page.click("#plans")
+                page.wait_for_selector("text=payment processor disconnected")
                 print(d, "PASS", flush=True)
                 page.close()
             finally:

@@ -122,11 +122,16 @@ def apply(s, a, p, t):
         )
     elif a == "profile":
         s["capabilities"] = text(p, "skills", 2000)
+    elif a == "watch":
+        s["saved_query"] = text(p, "query")
     elif a == "sam":
         count = 0
-        for v in sam(p, t):
+        for v in (p["_notices"] if isinstance(p.get("_notices"), list) else sam(p, t)):
+            v["responseDeadLine"] = v.get("responseDeadLine") or v.get(
+                "reponseDeadLine"
+            )
             if not v.get("responseDeadLine") or any(
-                x["source"] == v["noticeId"] for x in s["items"]
+                x.get("notice", x["source"]) == v["noticeId"] for x in s["items"]
             ):
                 continue
             try:
@@ -148,7 +153,7 @@ def apply(s, a, p, t):
                 ),
                 t,
             )
-            s["items"][-1]["pending"] = True
+            s["items"][-1].update(pending=True, notice=v["noticeId"])
             count += 1
         require(count, "No new dated notices found")
     elif a in ["library", "partner"]:
@@ -379,7 +384,7 @@ def view(s, t):
             ["Win rate", f"{100*won/(won+lost):.0f}%" if won + lost else "—"],
         ],
         rows=sorted(rows, key=lambda r: -r["score"]),
-        profile=s["capabilities"],
+        profile=s["capabilities"] + " • Daily search: " + s.get("saved_query", "off"),
         directory=s["library"]
         + s["partners"]
         + [

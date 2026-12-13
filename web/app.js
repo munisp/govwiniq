@@ -13,10 +13,10 @@ async function sync(fields){
  let headers={'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()}
  if(token)headers.Authorization='Bearer '+token
  let res=await fetch('/api',{headers,method:fields?'POST':'GET',body:fields?JSON.stringify({rev:state.rev,action,fields}):undefined})
- if(res.status===401&&!fields){token=prompt('Keycloak access token (kept in memory only)');if(token)return sync()}
- if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'Request failed • '+res.status)
+ if(res.status===401&&!fields){location.assign('/login');return}
+ if(res.status===402)throw Error('An active subscription is required. Open Billing.');if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'Request failed • '+res.status)
  state=await res.json()
- $('mode').textContent=state.demo?'Sandbox  /  Synthetic records only':'Restricted pilot'
+ $('mode').textContent=state.demo?'Sandbox  /  Synthetic records only':'Workspace';$('logout').hidden=state.demo
  $('stats').innerHTML=state.metrics.map(([k,v])=>'<article>'+esc(k)+'<strong>'+esc(v)+'</strong></article>').join('')
  $('filter').innerHTML=['All statuses',...new Set(state.rows.map(r=>r.status))].map(s=>'<option>'+esc(s)+'</option>').join('')
  render()
@@ -29,6 +29,7 @@ function render(){
  $('rows').innerHTML=rows.map(x=>'<button class="row '+(x.id===selected?'active':'')+'" data-id="'+x.id+'"><span>'+esc(x.title)+'<em>'+esc(x.subtitle)+'</em></span><mark class="'+(x.urgent?'hot':'')+'">'+esc(x.status)+'</mark><span>'+esc(x.value)+'<em>'+esc(x.meta)+'</em></span></button>').join('')||'<p class="empty">No records match.</p>'
  $('panel').innerHTML=r?'<label>'+esc(r.status)+'</label><h2>'+esc(r.title)+'</h2><pre>'+esc(r.detail)+'</pre><div class="actions">'+buttons(r.actions)+'</div><details open><summary>'+cfg.report+'</summary><pre>'+esc(r.report)+'</pre><button id="save">Download worksheet</button></details>':'Select or add a record.'
  if(state.directory)$('panel').innerHTML+='<details><summary>Profile & library</summary><pre>'+esc(state.profile)+'\n'+esc(state.directory.map(x=>[x.name,x.skills,x.proof].join(' • ')).join('\n'))+'</pre></details>'
+ if(r&&state.demo===false&&!state.portal)$('panel').insertAdjacentHTML('beforeend','<p>Assignment ID • '+esc(r.id)+'</p>')
  if(r)$('save').onclick=()=>download(r.id+'.txt',r.report)
 }
 const modal=document.querySelector('dialog'),form=document.querySelector('form')
@@ -42,7 +43,7 @@ function show(k){
 }
 form.onsubmit=async e=>{
  e.preventDefault();if(busy)return;busy=true
- try{await sync({id:cfg.top.includes(action)?"":selected,...Object.fromEntries(new FormData(form))});modal.close()}catch(e){form.querySelector('p').textContent=e.message}finally{busy=false}
+ try{await sync({id:cfg.top.includes(action)&&action!=="connector"?"":selected,...Object.fromEntries(new FormData(form))});modal.close()}catch(e){form.querySelector('p').textContent=e.message}finally{busy=false}
 }
 $('cancel').onclick=()=>modal.close()
 document.onclick=e=>{
@@ -55,3 +56,44 @@ $('events').onclick=()=>{$('panel').innerHTML='<h2>Activity</h2>'+state.history.
 $('export').onclick=()=>download(cfg.brand+'.json',JSON.stringify(state,null,2))
 $('search').oninput=$('filter').onchange=render
 sync().catch(e=>$('mode').textContent=e.message)
+
+async function call(path,data){
+ const res=await fetch(path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined})
+ if(res.status===401){location.assign('/login');throw Error('Sign in again')}
+ if(!res.ok)throw Error(res.status===403?'This role lacks access.':res.status===409?'Check current membership, consent or billing status.':'Service unavailable. Check configuration.')
+ return res.json()
+}
+function showPanel(html){
+ $('panel').innerHTML=html
+ if(innerWidth<900)$('panel').scrollIntoView()
+}
+async function inbox(data){
+ try{
+  const {jobs}=await call('/agents',data)
+  showPanel('<h2>Agent queue</h2><p>Scheduled work runs in the background. Acknowledging a draft never sends it.</p>'+jobs.map(j=>'<section><label>'+esc(j.kind)+' • '+esc(j.status)+'</label><p>'+esc(state.rows.find(r=>r.id===j.subject)?.title||j.subject)+'</p><pre>'+esc(j.result||'Waiting for the next worker cycle')+'</pre>'+(['failed','review'].includes(j.status)?'<button data-job="'+j.id+'" data-retry="'+(j.status==='failed')+'">'+(j.status==='failed'?'Retry':'Acknowledge')+'</button>':'')+'</section>').join('')+(!jobs.length?'<p>No active tasks.</p>':''))
+  document.querySelectorAll('[data-job]').forEach(b=>b.onclick=()=>inbox({id:b.dataset.job,retry:b.dataset.retry==='true'}))
+ }catch(e){showPanel(esc(e.message))}
+}
+$('jobs').onclick=()=>inbox()
+$('logout').onclick=async()=>{await fetch('/logout',{method:'POST'});location.replace('/login')}
+$('plans').onclick=async()=>{
+ try{
+  const info=await call('/billing'),subject=info.care?selected:'org',contract=info.contracts.find(c=>c.subject===subject),r=state.rows.find(x=>x.id===selected)
+  let html='<h2>Billing</h2><p>'+esc(info.care?r?.title||'Select a family':'Organization subscription')+'</p>'
+  if(!info.enabled)html+='<pre>Preview only • payment processor disconnected</pre>'
+  if(contract)html+='<p>'+esc(contract.plan)+' • '+esc(contract.status)+(contract.until?' • period ends '+esc(new Date(contract.until*1000).toISOString().slice(0,10)):'')+'</p>'
+  for(const [plan,cost] of Object.entries(info.plans)){
+   if(info.care&&r?.meta!==plan)continue
+   html+='<pre>'+esc(plan)+' • USD '+cost/100+' per billing period</pre>'
+   if(info.enabled&&(!contract||['pending','expired'].includes(contract.status)))html+='<button data-plan="'+esc(plan)+'">Open Stripe Checkout</button>'
+  }
+  if(contract?.portal)html+='<button data-plan="">Manage subscription</button>'
+  if(!state.portal)html+='<p><button id="finance">Download receipt and exception report</button></p>'
+  showPanel(html)
+  if($('finance'))$('finance').onclick=async()=>{try{download('receipts.json',JSON.stringify(await call('/finance'),null,2))}catch(e){showPanel(esc(e.message))}}
+  document.querySelectorAll('[data-plan]').forEach(b=>b.onclick=async()=>{
+   try{b.disabled=true;const {url}=await call('/billing',{subject,plan:b.dataset.plan,portal:!b.dataset.plan});location.assign(url)}
+   catch(e){showPanel(esc(e.message))}
+  })
+ }catch(e){showPanel(esc(e.message))}
+}
