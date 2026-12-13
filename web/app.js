@@ -17,6 +17,7 @@ async function sync(fields){
  if(res.status===402)throw Error('An active subscription is required. Open Billing.');if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'Request failed • '+res.status)
  state=await res.json()
  $("registry").disabled=false
+ $("matches").disabled=false
  $('servicesBtn').hidden=!state.admin
  if(fields&&action==='new'){selected=state.history[0]?.ref;$('search').value=''}
  $('mode').textContent=state.demo?'Sandbox  /  Synthetic records only':'Workspace';$('logout').hidden=state.demo
@@ -58,6 +59,7 @@ function show(k){
  if(["plan","rate"].includes(k))label=label.replace("bid currency",state.rows.find(x=>x.id===selected)?.currency||"bid currency")
  let input=type==='long'?'<textarea required name="'+name+'"></textarea>':type.includes('/')?'<select required name="'+name+'"><option value="">Choose…</option>'+type.split('/').map(x=>'<option>'+esc(x)+'</option>').join('')+'</select>':'<input required name="'+name+'" type="'+type+'">'
  return '<label>'+esc(label)+input+'</label>'}).join('')
+ if(k==='profile')form.elements.skills.value=state.capabilities||''
  form.querySelector('p').textContent='';modal.showModal()
 }
 form.onsubmit=async e=>{

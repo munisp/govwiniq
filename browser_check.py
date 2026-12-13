@@ -1,3 +1,4 @@
+import sqlite3, json, hashlib
 import os, subprocess, tempfile, time
 from playwright.sync_api import sync_playwright
 
@@ -135,6 +136,53 @@ with sync_playwright() as p:
                 page.wait_for_selector("text=Agent queue")
                 page.click("#plans")
                 page.wait_for_selector("text=payment processor disconnected")
+                hit = dict(
+                    id="abc",
+                    source="wb",
+                    title="FHIR support",
+                    body="Provide FHIR services.",
+                    due="2099-01-01",
+                    url="",
+                    place="Nigeria",
+                    buyer="Demo",
+                    links=[],
+                    ref="REF",
+                )
+                raw = json.dumps(hit, sort_keys=True)
+                with sqlite3.connect(tmp + "/trial.db") as db:
+                    db.execute(
+                        "INSERT INTO bid_watches VALUES(?,?,?,?,?,?)",
+                        (
+                            "sandbox",
+                            "demo",
+                            json.dumps(dict(name="demo", query="FHIR", sources=["wb"])),
+                            0,
+                            "",
+                            "{}",
+                        ),
+                    )
+                    db.execute(
+                        "INSERT INTO bid_hits VALUES(?,?,?,?,?)",
+                        ("sandbox", "demo", "abc", "wb", raw),
+                    )
+                    db.execute(
+                        "INSERT INTO bid_versions VALUES(?,?,?)",
+                        ("sandbox", "abc", hashlib.sha256(raw.encode()).hexdigest()),
+                    )
+                page.click("#matches")
+                page.wait_for_selector("[data-review]")
+                page.check("[name=proofOnly]")
+                assert page.locator("[data-review]").count() == 0
+                page.uncheck("[name=proofOnly]")
+                assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                page.click("[data-review]")
+                page.click('[data-get="-1"]')
+                page.wait_for_selector("#originals summary")
+                assert "FHIR" in page.input_value("#scope")
+                page.click("#returnSearch")
+                page.click("[data-suggest='0']")
+                assert page.input_value("#query") == "FHIR"
+                assert page.is_checked("[name=daily]")
                 page.click("#discover")
                 page.click("#manual")
                 page.set_input_files(

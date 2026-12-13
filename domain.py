@@ -600,6 +600,7 @@ def view(s, t):
         ],
         rows=sorted(rows, key=lambda r: -r["score"]),
         watch_query=s.get("saved_query", "off"),
+        capabilities=s["capabilities"],
         profile=s["capabilities"] + " • Daily search: " + s.get("saved_query", "off"),
         directory=s["library"]
         + s["partners"]

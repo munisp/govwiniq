@@ -1,6 +1,8 @@
 # GovWinIQ
 
-**Version 0.8.0 • production candidate, launch blocked**
+**Version 0.9.0 • production candidate, launch blocked**
+
+See [Capability recommendations](docs/MATCHES.md) for profile-based opportunity discovery.
 
 See [Win strategy, historical comparisons and pricing](docs/STRATEGY.md) for the 0.8 workflow.
 

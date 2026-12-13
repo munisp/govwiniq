@@ -16,8 +16,9 @@ async function market(data){
  return r.json()
 }
 $('discover').onclick=()=>protect(()=>finder(),$('discover'))
-async function finder(){
- const m=await market(),w=m.watches.find(x=>x.id===currentWatch),p=w?.config||{sources:['wb'],daily:false},s=m.sources
+async function finder(suggestion=''){
+ const code=/^(?:naics\s+)?(\d{6})$/i.exec(suggestion)?.[1]
+ const m=await market(),w=m.watches.find(x=>x.id===currentWatch),p=w?.config||{sources:[code?'sam':'wb'],daily:!!suggestion,query:code?'':suggestion,naics:code,name:suggestion.slice(0,80)},s=m.sources
  showDesk('Find tenders',`<div class="actions"><select id="chooseWatch" aria-label="Saved searches"><option value="">New search</option>${m.watches.map(x=>'<option value="'+x.id+'" '+(w?.id===x.id?'selected':'')+'>'+esc(x.config.name)+'</option>').join('')}</select><button id="manual">Import solicitation</button></div>
  <details id="filters" ${!w?'open':''}><summary>${w?'Edit criteria · '+esc(p.name):'Set your criteria'}</summary>
  <form id="watchForm"><div class="split">${input('name','Saved search name',p.name,'text',true)}${input('query','Keywords · match all words',p.query,'text',true)}${input('exclude','Exclude phrases · comma separated',p.exclude)}${input('place','Country, state or city',p.place)}${input('buyer','Buyer contains',p.buyer)}${input('naics','NAICS contains · federal',p.naics)}${input('setaside','Set-aside contains · federal',p.setaside)}${input('after','Closing on or after',p.after,'date')}${input('before','Closing on or before',p.before,'date')}</div>
@@ -42,7 +43,7 @@ async function finder(){
  }
  desk.querySelectorAll('[data-load]').forEach(b=>b.onclick=()=>intake(m.hits[Number(b.dataset.load)]))
 }
-function intake(x){
+function intake(x,back=finder){
  const docs=[]
  const existing=x&&state.rows.filter(r=>r.market_source?.[0]===x.id&&r.actions.includes('amend'))||[]
  showDesk('Review solicitation',`<button id="returnSearch">Search results</button><p>Collect the notice, attachments and amendments. Compare the extraction with the originals. Tables, figures and scanned pages may need manual transcription.</p>
@@ -51,7 +52,7 @@ function intake(x){
  <form id="importForm">${existing.length?'<label>Destination · replacing resets approvals and price<select name="replace"><option value="">Create new pursuit</option>'+existing.map(r=>'<option value="'+r.id+'">Replace version · '+esc(r.title)+'</option>').join('')+'</select></label>':''}<div class="split">${input('name','Opportunity',x?.title,'text',true)}${input('agency','Verify buyer',x?.buyer,'text',true)}${input('source','Notice and amendment reference',x?.ref,'text',true)}${input('due','Verify local deadline date',x?.due,'date',true)}<label>Offer currency<select name="currency"><option>USD</option><option>NGN</option></select></label></div>
  ${input('scope','Editable compliance matrix · one requirement per line. Add section references, all instructions, forms and evaluation criteria.','','long',true)}
  <label class="check"><input type="checkbox" required>I checked the current complete solicitation, amendments, buyer, currency and deadline.</label><button class="primary">Create pursuit</button></form>`)
- $('returnSearch').onclick=()=>protect(finder)
+ $('returnSearch').onclick=()=>protect(back)
  async function add(req){
   const d=await market(req);if(!$('originals')||docs.includes(d.key))return
   docs.push(d.key)

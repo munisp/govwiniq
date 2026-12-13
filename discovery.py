@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from flask import request, abort, send_file
 from common import text, require
-import billing, domain
+import billing, domain, recommendations
 
 # Each indexed result must come from a selected publisher.
 DIRECT = {
@@ -558,6 +558,8 @@ def install(app, db, identity, today, paid):
         try:
             if request.method == "GET":
                 with db() as q:
+                    if request.args.get("recommend") == "1":
+                        return recommendations.feed(q, tenant, today(), revision)
                     watches = [
                         dict(
                             id=i,

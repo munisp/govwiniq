@@ -47,6 +47,61 @@ class Studio(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text[:120])
         self.state = r.json
 
+    def test_recommendations(self):
+        self.act(
+            "profile",
+            skills="FHIR, Fast Healthcare Interoperability Resources, NAICS 541512, AI, IT",
+        )
+        self.act(
+            "library",
+            name="Exchange",
+            skills="FHIR",
+            proof="Confidential project details",
+        )
+        self.act("partner", name="Partner", skills="GIS", proof="Private contact")
+        hits = [
+            dict(self.x, id=str(i), title="Health " + title, body="", **kwargs)
+            for i, (title, kwargs) in enumerate(
+                [
+                    ("Medicaid with it", {}),
+                    ("GIS", {}),
+                    ("FHIR", dict(due="2020-01-01")),
+                    (
+                        "Fast Healthcare Interoperability Resources and GIS",
+                        dict(naics="541512"),
+                    ),
+                    ("AI", dict(due="")),
+                    ("FHIR", {}),
+                ]
+            )
+        ]
+        for _ in range(2):
+            self.c.post("/market", json=dict(op="save", **self.p))
+        with patch("discovery.query", return_value=hits):
+            m.sweep(main.db, self.tenant, self.today, False)
+        path = "/market?recommend=1"
+        resp = self.c.get(path)
+        self.assertNotIn("Confidential", resp.text)
+        self.assertNotIn("Private contact", resp.text)
+        results = resp.json["results"]
+        self.assertEqual([r["id"] for r in results], ["3", "5", "4"])
+        self.assertEqual(results[0]["points"], 70)
+        self.assertEqual(results[0]["teaming"][0]["partners"], ["Partner"])
+        self.assertEqual(results[0]["evidence"][0]["projects"], ["Exchange"])
+        with patch.object(main, "identity", return_value=("other", "a", ["admin"])):
+            self.assertEqual(self.c.get(path).json["results"], [])
+        with patch.object(
+            main, "identity", return_value=(self.tenant, "a", ["viewer"])
+        ):
+            self.assertEqual(self.c.get(path).status_code, 403)
+        with main.db() as q:
+            q(
+                "UPDATE bid_versions SET digest='changed' WHERE tenant=? AND id='3'",
+                (self.tenant,),
+            )
+        self.act("profile", skills="Cloud")
+        self.assertEqual([x["id"] for x in self.c.get(path).json["results"]], ["5"])
+
     def test_watch(self):
         w = self.c.post("/market", json=dict(op="save", **self.p)).json["watch"]
         with patch("discovery.query", return_value=[self.x, self.x]) as query:
