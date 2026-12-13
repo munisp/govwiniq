@@ -429,7 +429,7 @@ def install(app, db, identity, dsn, today):
             if op == "document":
                 with db() as q:
                     if not advisor.limit(q, t):
-                        abort(402)
+                        abort(app.response_class("Payment required", status=402))
                 require(p.get("consent") is True, "Confirm archive permission")
                 ext = text(p, "ext")
                 require(ext in ("docx", "txt", "pdf"), "Use PDF, DOCX or text")
@@ -444,7 +444,7 @@ def install(app, db, identity, dsn, today):
             if op == "lookup":
                 with db() as q:
                     if not advisor.limit(q, t):
-                        abort(402)
+                        abort(app.response_class("Payment required", status=402))
                 require(p.get("consent") is True, "Confirm public query")
                 try:
                     fetched = lookup(text(p, "keyword", 120))
@@ -464,7 +464,7 @@ def install(app, db, identity, dsn, today):
                 if not row:
                     abort(404)
                 if not advisor.limit(q, t):
-                    abort(402)
+                    abort(app.response_class("Payment required", status=402))
                 rev, body = row
                 s = json.loads(body)
                 r = next((x for x in s["items"] if x["id"] == subject), None)

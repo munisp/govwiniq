@@ -6,7 +6,17 @@ from flask import request, abort
 import domain as d
 
 CARE = False
-PLANS = {"Starter": 19900, "Professional": 49900, "Enterprise": 199900}
+PLANS = {
+    "Starter": 19900,
+    "Professional": 59900,
+    "Business": 149900,
+    "Enterprise": 499900,
+    "EnterprisePlus": 999900,
+}
+LIMITS = dict(
+    Starter=5, Professional=40, Business=100, Enterprise=200, EnterprisePlus=500
+)
+LEGACY = {"Professional": 49900, "Enterprise": 199900}
 
 
 def init(q):
@@ -46,9 +56,16 @@ def valid(q, tenant, subject="org"):
 
 def account(q, tenant):
     return [
-        dict(subject=a, plan=b, status=c, until=u, portal=bool(customer))
-        for a, b, c, u, customer in q(
-            "SELECT subject,plan,status,until_at,customer FROM contracts WHERE tenant=?",
+        dict(
+            subject=a,
+            plan=b,
+            status=c,
+            until=u,
+            portal=bool(customer),
+            legacy=not ref.startswith("v2_") and b in LEGACY,
+        )
+        for a, b, c, u, customer, ref in q(
+            "SELECT subject,plan,status,until_at,customer,ref FROM contracts WHERE tenant=?",
             (tenant,),
         ).fetchall()
     ]
@@ -57,7 +74,7 @@ def account(q, tenant):
 def reserve(q, tenant, subject, plan, now):
     if plan not in PLANS:
         abort(400)
-    ref = uuid.uuid4().hex
+    ref = "v2_" + uuid.uuid4().hex
     q(
         "INSERT INTO contracts(ref,tenant,subject,plan,status,updated) VALUES(?,?,?,?,'pending',?) ON CONFLICT(tenant,subject) DO NOTHING",
         (ref, tenant, subject, plan, now),
@@ -132,7 +149,8 @@ def consume(q, e, lock):
         if (
             len(items) != 1
             or o["currency"] != "usd"
-            or amount != PLANS[plan]
+            or amount
+            != (PLANS[plan] if ref.startswith("v2_") else LEGACY.get(plan, PLANS[plan]))
             or o.get("paid_out_of_band")
         ):
             raise ValueError("Review invoice amount")
@@ -140,7 +158,12 @@ def consume(q, e, lock):
         actual = ((item.get("pricing") or {}).get("price_details") or {}).get(
             "price"
         ) or (item.get("price") or {}).get("id")
-        if actual != price(plan):
+        expected = (
+            os.getenv("PRICE_LEGACY_" + plan.upper())
+            if not ref.startswith("v2_") and plan in LEGACY
+            else price(plan)
+        )
+        if not expected or actual != expected:
             raise ValueError("Review price")
         end = item["period"]["end"]
         if end > until and status != "cancelled":
@@ -186,6 +209,7 @@ def install(app, db, identity, dsn):
             with db() as q:
                 return dict(
                     plans=PLANS,
+                    limits=LIMITS,
                     contracts=account(q, tenant),
                     enabled=bool(os.getenv("STRIPE_KEY")),
                     care=CARE,
@@ -222,7 +246,11 @@ def install(app, db, identity, dsn):
                     "mode": "subscription",
                     "success_url": origin + "/?checkout=returned",
                     "cancel_url": origin + "/",
-                    "line_items[0][price]": price(plan),
+                    "line_items[0][price]": (
+                        os.environ["PRICE_LEGACY_" + plan.upper()]
+                        if not ref.startswith("v2_") and plan in LEGACY
+                        else price(plan)
+                    ),
                     "line_items[0][quantity]": 1,
                     "metadata[order]": ref,
                     "subscription_data[metadata][order]": ref,

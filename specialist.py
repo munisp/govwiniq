@@ -3,6 +3,17 @@ from domain import apply
 
 
 def tasks(s, t):
+    if s["watch"]:
+        import growth
+
+        forecast = growth.horizon(s, t)
+        if forecast:
+            yield "portfolio", "Business development director", dict(
+                next="Review the highest-fit forecast and confirm buyer timing before assigning capture resources.",
+                count=len(forecast),
+                fit=forecast[0]["fit"],
+                date=forecast[0]["end"],
+            )
     for r in s["items"]:
         if r["state"] in ("Won", "Lost", "No bid", "Submitted"):
             continue
@@ -39,6 +50,33 @@ def tasks(s, t):
                 added=len(r["changes"]["added"]),
                 removed=len(r["changes"]["removed"]),
             )
+        if r.get("plan"):
+            for role, needed, step in [
+                (
+                    "Solution architect",
+                    bool(gaps),
+                    "Map each open requirement to sourced delivery evidence.",
+                ),
+                (
+                    "Pricing strategist",
+                    not r["rates"] or (stats["contribution"] or 0) <= 0,
+                    "Review labor, rates and delivery margin.",
+                ),
+                (
+                    "Compliance officer",
+                    not r.get("clearance"),
+                    "Verify registrations and portal access.",
+                ),
+                (
+                    "Executive advisor",
+                    not stats["issues"],
+                    "Review release and approval evidence.",
+                ),
+            ]:
+                if needed:
+                    yield r["id"], role, dict(
+                        next=step, version=len(r["versions"]), count=len(gaps)
+                    )
         yield r["id"], "Capture review", dict(
             eligibility=r["eligibility"],
             version=len(r["versions"]),
@@ -93,4 +131,5 @@ def merge(s, p, data, t):
             ),
             t,
         )
+        s["watch"][-1]["description"] = str(x.get("Description") or "")[:3000]
         seen.add(x["Award ID"])

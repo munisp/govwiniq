@@ -3,7 +3,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from flask import Flask, request, jsonify, send_from_directory, abort
 import domain as d
-import panel, strategy
+import panel, strategy, growth
 import feeds, discovery, studio, readiness_bid as rb
 import advisor, models
 import ops, integrations, packet, capture, stream, watchlist
@@ -61,6 +61,7 @@ with db() as q:
     discovery.init(q)
     panel.init(q)
     strategy.init(q)
+    growth.init(q)
 
 
 @app.before_request
@@ -125,6 +126,14 @@ if os.getenv("STRIPE_KEY"):
         )
     for plan in billing.PLANS:
         billing.price(plan)
+    with db() as q:
+        for (legacy,) in q(
+            "SELECT DISTINCT plan FROM contracts WHERE length(ref)=32 AND status NOT IN ('cancelled','expired')"
+        ).fetchall():
+            if legacy in billing.LEGACY:
+                old = os.getenv("PRICE_LEGACY_" + legacy.upper())
+                if not old or old in {billing.price(x) for x in billing.PLANS}:
+                    raise RuntimeError("Set a distinct legacy price for " + legacy)
 
 
 @app.get("/ready")
@@ -147,6 +156,7 @@ discovery.install(
 )
 
 
+growth.install(app, db, lambda: identity(), dsn, today)
 panel.install(app, db, lambda: identity(), dsn)
 strategy.install(app, db, lambda: identity(), dsn, today)
 
@@ -417,6 +427,7 @@ def api():
             with db() as q:
                 tasks = rb.action_list(q, tenant, s, today())
         return jsonify(
+            brand=os.environ.get("PLATFORM_NAME") or "TenderLattice",
             registration_tasks=tasks,
             **display(s),
             registration_guides=rb.GUIDES,
@@ -497,7 +508,7 @@ def external_volumes(subject):
         if os.getenv(
             "REQUIRE_PAYMENT", "1" if issuer else "0"
         ) == "1" and not billing.valid(q, tenant):
-            abort(402)
+            abort(app.response_class("Payment required", status=402))
         row = q("SELECT rev,body FROM spaces WHERE tenant=?", (tenant,)).fetchone()
     if not row:
         abort(404)
@@ -594,6 +605,7 @@ def sweep():
             today(),
             os.getenv("REQUIRE_PAYMENT", "1" if issuer else "0") == "1",
         )
+        growth.daily(db, tenant, today())
     agents.work(db, 5)
     ops.drain(db)
 

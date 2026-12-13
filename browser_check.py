@@ -43,6 +43,49 @@ with sync_playwright() as p:
                     page.click("dialog .primary")
                     page.wait_for_selector("dialog", state="hidden")
 
+                page.click("#growth")
+                page.wait_for_selector("#briefFile")
+                assert page.title() == "TenderLattice"
+                page.click('[data-area="Knowledge"]')
+                page.get_by_text("Extract evidence from a document", exact=True).click()
+                page.set_input_files(
+                    "#evidenceFile",
+                    dict(
+                        name="record.txt",
+                        mimeType="text/plain",
+                        buffer=b"Project completed 20 exchanges.",
+                    ),
+                )
+                page.check('#readEvidence input[type="checkbox"]')
+                page.click("#readEvidence button")
+                page.fill("#recordName", "Example record")
+                page.fill("#tags", "FHIR")
+                page.fill("#excerpt", "Project completed 20 exchanges.")
+                page.click("#evidenceSave button")
+                page.wait_for_selector("#links td:text('Example record')")
+                for area, control in [
+                    ("Knowledge", "#skillQuery"),
+                    ("Forecasts", "#geo"),
+                    ("War room", "#assign"),
+                    ("Win estimate", "#addHistory"),
+                    ("Pricing", "#simulate"),
+                    ("Partners", "#publish"),
+                    ("Lessons", "#growthContent table"),
+                    ("Rehearsal", "#practice"),
+                ]:
+                    page.click('[data-area="' + area + '"]')
+                    page.wait_for_selector(control)
+                    assert page.evaluate(
+                        "document.body.scrollWidth <= innerWidth"
+                    ), area
+                page.fill("#answer", "We will validate 100 encounter files per day.")
+                page.click("#practice .primary")
+                page.wait_for_selector("#growthContent .result")
+                page.click('[data-area="Forecasts"]')
+                page.click("#africaHub")
+                page.wait_for_selector("#watchForm")
+                assert page.is_checked("[name=pub_plans]")
+                page.click("#backDesk")
                 act("qualify", "Eligible", "Reviewed")
                 for i in ["1", "2", "3"]:
                     act("evidence", i, "John", "sample proof", "approach")
@@ -136,6 +179,7 @@ with sync_playwright() as p:
                 page.wait_for_selector("text=Agent queue")
                 page.click("#plans")
                 page.wait_for_selector("text=payment processor disconnected")
+                assert "Enterprise Plus" in page.locator("#panel").inner_text()
                 hit = dict(
                     id="abc",
                     source="wb",
@@ -169,10 +213,29 @@ with sync_playwright() as p:
                         "INSERT INTO bid_versions VALUES(?,?,?)",
                         ("sandbox", "abc", hashlib.sha256(raw.encode()).hexdigest()),
                     )
+                    extra = json.dumps(
+                        dict(
+                            hit,
+                            id="def",
+                            title="Cloud support",
+                            body="Provide cloud services.",
+                        ),
+                        sort_keys=True,
+                    )
+                    db.execute(
+                        "INSERT INTO bid_hits VALUES(?,?,?,?,?)",
+                        ("sandbox", "demo", "def", "wb", extra),
+                    )
+                    db.execute(
+                        "INSERT INTO bid_versions VALUES(?,?,?)",
+                        ("sandbox", "def", hashlib.sha256(extra.encode()).hexdigest()),
+                    )
                 page.click("#matches")
                 page.wait_for_selector("[data-review]")
+                assert page.locator("[data-review]").count() == 2
                 page.check("[name=proofOnly]")
-                assert page.locator("[data-review]").count() == 0
+                assert page.locator("[data-review]").count() == 1
+                assert "Example record" in page.locator("#matchList").inner_text()
                 page.uncheck("[name=proofOnly]")
                 assert page.evaluate("document.body.scrollWidth <= innerWidth")
                 page.click("[data-review]")

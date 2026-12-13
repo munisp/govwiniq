@@ -1,4 +1,4 @@
-"""Build workspace activity counts from the GovWinIQ topic with replay protection."""
+"""Build workspace activity counts from the TenderLattice topic with replay protection."""
 
 import hashlib, json, os, time
 import integrations

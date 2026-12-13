@@ -67,6 +67,9 @@ GUIDES = {
     ),
 }
 for key, name in {
+    "plans": "Development finance forecasts",
+    "early": "US procurement forecasts",
+    "regional": "African national portals",
     "sl": "US bid networks",
     "health": "Health and development organizations",
     "au": "African Union and regional bodies",

@@ -1,4 +1,4 @@
-# GovWinIQ 0.8 | Win strategy
+# TenderLattice 0.8 | Win strategy
 
 Select **Win strategy** on an open pursuit. Operators and administrators can inspect analysis and request independent reviews, subject to subscription and provider allowlists. Administrators manage imports, competitive records, scenarios and offer changes. Readers cannot access the strategy endpoints.
 

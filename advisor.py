@@ -5,7 +5,7 @@ from flask import request, abort
 import models, capture, integrations
 from intelligence import tokens
 
-LIMITS = {"Starter": 5, "Professional": 40, "Enterprise": 200}
+from billing import LIMITS
 
 
 def init(q):

@@ -4,7 +4,7 @@ const input=(k,label,v='',type='text',required=false)=>'<label>'+esc(label)+(typ
 const check=(k,title,on=false)=>'<label class="check"><input type="checkbox" name="'+k+'" '+(on?'checked':'')+'>'+esc(title)+'</label>'
 function showDesk(title,html){
  clearTimeout(marketTimer);workspace.hidden=true;desk.hidden=false
- desk.innerHTML='<button class="right" id="backDesk">Back to pipeline</button><label>GOVWINIQ   /   CAPTURE</label><h1>'+esc(title)+'</h1><div id="deskError" role="alert"></div>'+html
+ desk.innerHTML='<button class="right" id="backDesk">Back to pipeline</button><label>'+esc(state?.brand||cfg.brand)+'   /   CAPTURE</label><h1>'+esc(title)+'</h1><div id="deskError" role="alert"></div>'+html
  $('backDesk').onclick=leaveDesk;window.scrollTo(0,0)
 }
 function leaveDesk(){clearTimeout(marketTimer);desk.hidden=true;desk.innerHTML='';workspace.hidden=false;render()}

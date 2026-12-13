@@ -110,6 +110,32 @@ class Services(unittest.TestCase):
         if billing.CARE:
             self.assertEqual(s["items"][2]["state"], "Cancelled")
 
+    def test_catalog_renewals(self):
+        self.assertEqual(
+            list(billing.PLANS.values()), [19900, 59900, 149900, 499900, 999900]
+        )
+        for plan, amount in list(billing.PLANS.items()) + list(billing.LEGACY.items()):
+            legacy = amount != billing.PLANS[plan]
+            tenant = uuid.uuid4().hex
+            with main.db() as q:
+                ref, _ = billing.reserve(q, tenant, "org", plan, self.now)
+                if legacy:
+                    q("UPDATE contracts SET ref=? WHERE ref=?", (ref[3:], ref))
+                    ref = ref[3:]
+            self.order = ref
+            self.ref = uuid.uuid4().hex
+            event = self.event()
+            obj = event["data"]["object"]
+            obj["amount_paid"] = amount
+            key = ("PRICE_LEGACY_" if legacy else "PRICE_") + plan.upper()
+            with patch.dict(os.environ, {key: "price_test", "REQUIRE_PAYMENT": "1"}):
+                self.assertEqual(self.deliver(event).status_code, 200)
+                import advisor
+
+                with main.db() as q:
+                    self.assertEqual(advisor.limit(q, tenant), billing.LIMITS[plan])
+                    self.assertEqual(billing.account(q, tenant)[0]["legacy"], legacy)
+
     def test_invoice_guards(self):
         event = self.event()
         self.assertEqual(self.deliver(event, b"bad").status_code, 400)

@@ -4,6 +4,8 @@ import re, urllib.request, urllib.parse, json
 
 slug = "govwiniq"
 admin = [
+    "knowledge",
+    "signals",
     "adopt_price",
     "register",
     "revoke",
@@ -142,7 +144,11 @@ def sam(p, t):
 
 
 def apply(s, a, p, t):
-    if a == "register":
+    if a in ("knowledge", "signals"):
+        import growth
+
+        growth.ingest(s, a, p, t)
+    elif a == "register":
         rb.record(s, p, t)
     elif a == "revoke":
         rb.revoke(s, p)
@@ -608,7 +614,8 @@ def view(s, t):
             dict(
                 name=x["name"],
                 skills=x["holder"],
-                proof=f"Option end {x['end']} • {(dt.date.fromisoformat(x['end'])-t).days} days • verify follow-on • {x['source']}",
+                proof=("Plan date" if x.get("signal") else "Award end")
+                + f" {x['end']} • {(dt.date.fromisoformat(x['end'])-t).days} days • verify follow-on • {x['source']}",
             )
             for x in s["watch"]
         ],

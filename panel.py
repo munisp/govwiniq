@@ -106,7 +106,7 @@ def install(app, db, identity, dsn):
                 abort(404)
             quota = advisor.limit(q, t)
             if not quota:
-                abort(402)
+                abort(app.response_class("Payment required", status=402))
             now = int(time.time())
             remain = max(
                 0,

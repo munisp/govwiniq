@@ -6,7 +6,7 @@
 
 ## Subscriber pilot
 
-Use illustrated monthly USD prices of $199 Starter, $499 Professional and $1,999 Enterprise. Offer a test workspace through Keycloak with a tenant mapped to the subscriber. Daily watch accepts one SAM.gov title query per tenant or off. It reads up to 50 notices from the last 14 days per run with SAM_API_KEY. USAspending reads one page of up to 25 award hits and adds watch records. An award end date does not establish the option or recompete date. Check original notices, eligibility and amendments manually. Do not enter proprietary material as public API search terms.
+Use illustrated monthly USD prices of $199 Starter, $599 Professional, $1,499 Business, $4,999 Enterprise and $9,999 Enterprise Plus. Offer a test workspace through Keycloak with a tenant mapped to the subscriber. Daily watch accepts one SAM.gov title query per tenant or off. It reads up to 50 notices from the last 14 days per run with SAM_API_KEY. USAspending reads one page of up to 25 award hits and adds watch records. An award end date does not establish the option or recompete date. Check original notices, eligibility and amendments manually. Do not enter proprietary material as public API search terms.
 
 For offline extraction install PyMuPDF and Tesseract with English language data in an isolated environment. Run python extract.py solicitation.pdf > candidates.txt. Review each candidate against the original before pasting into New version. OCR is heuristic. Verify third-party licensing before distributing the optional extractor with a hosted commercial offering.
 

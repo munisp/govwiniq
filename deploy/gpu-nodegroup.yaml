@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Dedicated GovWinIQ inference nodes for an existing EKS cluster
+Description: Dedicated TenderLattice inference nodes for an existing EKS cluster
 Parameters:
   ClusterName: {Type: String}
   PrivateSubnets: {Type: "List<AWS::EC2::Subnet::Id>"}
@@ -23,6 +23,6 @@ Resources:
         MinSize: 0
         MaxSize: 2
         DesiredSize: {Ref: DesiredNodes}
-      Tags: {Application: GovWinIQ, Workload: inference}
+      Tags: {Application: TenderLattice, Workload: inference}
 Outputs:
   Pool: {Value: {Ref: QwenPool}}

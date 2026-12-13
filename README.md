@@ -1,6 +1,8 @@
-# GovWinIQ
+# TenderLattice
 
-**Version 0.9.0 • production candidate, launch blocked**
+**Version 0.10.0 • production candidate, launch blocked**
+
+Start with the [TenderLattice growth desk and subscription guide](docs/GROWTH.md) for version 0.10.
 
 See [Capability recommendations](docs/MATCHES.md) for profile-based opportunity discovery.
 
@@ -24,7 +26,7 @@ python pilot.py example.zip
 DB=training.db python main.py
 ```
 
-Open [the GovWinIQ workspace](http://127.0.0.1:8112). The separate packet contains confidential working papers and a draft. Review all content before external use. For the Go and Rust build run make build. For verification run python -m unittest -q and follow the integration instructions in the guide.
+Open [the TenderLattice workspace](http://127.0.0.1:8112). The separate packet contains confidential working papers and a draft. Review all content before external use. For the Go and Rust build run make build. For verification run python -m unittest -q and follow the integration instructions in the guide.
 
 ## Measure improvement
 

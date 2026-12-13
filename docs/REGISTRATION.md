@@ -1,4 +1,4 @@
-# GovWinIQ 0.7 | Supplier registration and proposal review
+# TenderLattice 0.7 | Supplier registration and proposal review
 
 **Operating decision** — allow discovery and drafting while registration is pending. Hold the final external package and submission record until an administrator confirms event-specific authority. An internal preview never constitutes permission to submit. No registration or bid has been filed by this release.
 
@@ -33,7 +33,7 @@ The solicitation and current amendments control. These examples guide initial re
 - Complete the technical responses, pricing, evaluation and proposal volumes before **Submission checks**. Confirm that the company in the volumes matches the legal bidder. Enter the exact primary authority name from the selected record. Multiple records may be required.
 - When a notice explicitly dispenses with registration at this stage, leave registrations unselected and document the authority and precise exception. This is a human decision. A missing account or an unavailable API is not an exception. The software checks for a supplied explanation but cannot adjudicate its legal sufficiency.
 - Record the named submitter, event or delivery address, instructions, eligibility evidence, access check, strongest likely evaluator objection and how the team addressed it. In authenticated deployments an author cannot clear, evaluate, review or sign the same pursuit.
-- GovWinIQ rechecks stored evidence at external sign-off, final ZIP download and recording submission. It blocks missing, pending, revoked, expired and mismatched records. Evidence must cover the later of the local and UTC cutoff dates. Access reviews and SAM API observations older than seven calendar days require refreshing. These timing choices are internal defaults. The portal can change earlier. Recheck immediately before submission.
+- TenderLattice rechecks stored evidence at external sign-off, final ZIP download and recording submission. It blocks missing, pending, revoked, expired and mismatched records. Evidence must cover the later of the local and UTC cutoff dates. Access reviews and SAM API observations older than seven calendar days require refreshing. These timing choices are internal defaults. The portal can change earlier. Recheck immediately before submission.
 - A changed proposal or plan requires new clearance. Revocation invalidates linked open releases. A downloaded copy cannot be recalled. The authorized person must submit on the official channel, save the confirmation and record its reference. The platform cannot verify a manually entered receipt or certify acceptance. Record promptly because the current workflow closes at cutoff.
 - Registrations displays a 30-day renewal warning. The dashboard does not send external reminders. The administration API exposes registration details to admins. Treat workspace exports as confidential.
 

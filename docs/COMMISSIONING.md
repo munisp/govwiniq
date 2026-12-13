@@ -1,4 +1,4 @@
-# GovWinIQ 0.5.0 commissioning report
+# TenderLattice 0.5.0 commissioning report
 
 **Decision — hold customer launch.** Local exercises passed. Live service acceptance, commercial authorization and operational sign-off remain open. No cloud resources were purchased, live charges created or bids submitted. No external deployment was performed.
 
@@ -55,13 +55,13 @@ python benchmark.py ergo --rounds 5 --concurrency 2 --accept-provider-cost
 
 ## Billing and outcomes
 
-Run staging first with Stripe test credentials. Verify checkout, paid invoice, duplicate event, cancellation, renewal failure, restoration, refunds and disputes. Assign an operator to any business process the application does not handle. Before accepting live billing, confirm all three monthly prices and reconcile actual authorized transactions to receipts, SQL journals, TigerBeetle transfers and balances. Deploy a supported TigerBeetle environment matching the SDK. Run deploy/ledger-check.sh only for a disposable replica. An empty journal cannot satisfy the live readback.
+Run staging first with Stripe test credentials. Verify checkout, paid invoice, duplicate event, cancellation, renewal failure, restoration, refunds and disputes. Assign an operator to any business process the application does not handle. Before accepting live billing, confirm all five monthly prices and reconcile actual authorized transactions to receipts, SQL journals, TigerBeetle transfers and balances. Deploy a supported TigerBeetle environment matching the SDK. Run deploy/ledger-check.sh only for a disposable replica. An empty journal cannot satisfy the live readback.
 
 For historical analysis, use the CSV header in illustrative-history.csv with pseudonymous IDs. Keep the private file outside Git. Run python history.py /approved/history.csv in a restricted environment. Use only independently archived scores timestamped by submission and award decisions recorded later. Include losses and define a consistent cohort before looking at results. Submitted and No bid are excluded. The report gives Wilson intervals for rates and compares the two score bands within agency, set-aside, value band and incumbency. Each stratum is weighted by its smaller band count. The four synthetic examples yield two wins and zero matched rate difference. No real historical data was available and there is no demonstrated increase in win probability.
 
 ## Infrastructure rollout
 
-For the optional Fluvio image, use deploy/Dockerfile.fluvio with BASE set to a digest-pinned GovWinIQ image and FLUVIO_SHA256 set to the verified CLI digest. Use a separate build context containing only the Linux binary named fluvio. Set FLUVIO in the runtime configuration and fluvioConfigSecret in Helm. Mount the client profile under the secret key config, with paths usable from /tmp/.fluvio. The chart mounts it only in outbox pods. This derivative image still requires a build and connection test.
+For the optional Fluvio image, use deploy/Dockerfile.fluvio with BASE set to a digest-pinned TenderLattice image and FLUVIO_SHA256 set to the verified CLI digest. Use a separate build context containing only the Linux binary named fluvio. Set FLUVIO in the runtime configuration and fluvioConfigSecret in Helm. Mount the client profile under the secret key config, with paths usable from /tmp/.fluvio. The chart mounts it only in outbox pods. This derivative image still requires a build and connection test.
 
 The add-on runner expects four **operator-supplied Helm packages** and protected values. It does not include vendor distributions or configure them automatically. Prepare namespaces, dependencies, licenses and CRDs first. Supply a JSON object with keys openappsec, wazuh, opencti and kubecost. Each value follows this example with actual chart names, paths and SHA-256 digests.
 

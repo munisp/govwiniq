@@ -1,4 +1,4 @@
-# GovWinIQ 0.6.0 | Global procurement and proposal preparation
+# TenderLattice 0.6.0 | Global procurement and proposal preparation
 
 ## Subscriber workflow
 
@@ -10,7 +10,7 @@
 6. Complete **Eligibility**, set the capture plan and add labor categories, hours and loaded rates. Once labor exists, reopen the plan to calculate a proposed offer at a target contribution margin. Delivery cost equals labor plus other delivery costs. The suggested offer divides delivery cost by one minus the target margin and rounds up to the next cent. Pursuit expense remains separate. Confirm all commercial assumptions with the authorized pricing lead.
 7. Edit responses, review each requirement and rate it against the evaluation criteria. Rework low ratings. Use **Build proposal** to edit the executive summary, technical flow, handover, staffing, terms, external contact, volume assignments and internal checklist. Attach only buyer-facing PDFs. Cost shares allocate the approved offer to named labor categories and other expenses, with cumulative rounding so the schedule reconciles to the cent. A buyer-specific workbook, unit price table or tax breakdown requires separate preparation when mandated.
 8. Download **Review volumes** and compare every file with the instructions. The preview contains draft Word headers. Check the required language, page limits, diagrams, prohibited price disclosures, attachment names, certifications, amendment acknowledgments, currency, taxes, validity, authorized signatures, eligibility and exact portal cutoff. The reviewer can open the proposal builder to read the internal checklist. Saving it makes the reviewer an author. In an authenticated workspace an author cannot perform the independent review or sign-off.
-9. In **Final review** select external release only after all checks are complete. **Download submission ZIP** becomes available for the approved revision until cutoff. If the portal requires separate envelopes, extract and upload only the specified documents. Never send the internal review ZIP. Record the external receipt using **Record decision**. GovWinIQ does not submit, sign on behalf of a bidder, or guarantee compliance.
+9. In **Final review** select external release only after all checks are complete. **Download submission ZIP** becomes available for the approved revision until cutoff. If the portal requires separate envelopes, extract and upload only the specified documents. Never send the internal review ZIP. Record the external receipt using **Record decision**. TenderLattice does not submit, sign on behalf of a bidder, or guarantee compliance.
 
 ## Publisher coverage
 

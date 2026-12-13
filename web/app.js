@@ -17,6 +17,8 @@ async function sync(fields){
  if(res.status===402)throw Error('An active subscription is required. Open Billing.');if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'Request failed • '+res.status)
  state=await res.json()
  $("registry").disabled=false
+ document.title=$("brand").textContent=state.brand
+ $("growth").disabled=false
  $("matches").disabled=false
  $('servicesBtn').hidden=!state.admin
  if(fields&&action==='new'){selected=state.history[0]?.ref;$('search').value=''}
@@ -109,7 +111,7 @@ document.onclick=e=>{
 }
 $('home').onclick=()=>location.reload()
 $('events').onclick=()=>{$('panel').innerHTML='<h2>Activity</h2>'+state.history.map(e=>'<pre>'+esc([e.at,e.actor,e.action,e.ref].join(' • '))+'</pre>').join('');$('panel').scrollIntoView()}
-$('export').onclick=()=>download(cfg.brand+'.json',JSON.stringify(state,null,2))
+$('export').onclick=()=>download(state.brand+'.json',JSON.stringify(state,null,2))
 $('search').oninput=$('filter').onchange=render
 sync().catch(e=>$('mode').textContent=e.message)
 
@@ -137,11 +139,11 @@ $('plans').onclick=async()=>{
   const info=await call('/billing'),subject=info.care?selected:'org',contract=info.contracts.find(c=>c.subject===subject),r=state.rows.find(x=>x.id===selected)
   let html='<h2>Billing</h2><p>'+esc(info.care?r?.title||'Select a family':'Organization subscription')+'</p>'
   if(!info.enabled)html+='<pre>Preview only • payment processor disconnected</pre>'
-  if(contract)html+='<p>'+esc(contract.plan)+' • '+esc(contract.status)+(contract.until?' • period ends '+esc(new Date(contract.until*1000).toISOString().slice(0,10)):'')+'</p>'
+  if(contract)html+='<p>'+esc(contract.plan==='EnterprisePlus'?'Enterprise Plus':contract.plan)+(contract.legacy?' (legacy pricing)':'')+' • '+esc(contract.status)+(contract.until?' • period ends '+esc(new Date(contract.until*1000).toISOString().slice(0,10)):'')+'</p>'
   for(const [plan,cost] of Object.entries(info.plans)){
    if(info.care&&r?.meta!==plan)continue
-   html+='<pre>'+esc(plan)+' • USD '+cost/100+' per billing period</pre>'
-   if(info.enabled&&(!contract||['pending','expired'].includes(contract.status)))html+='<button data-plan="'+esc(plan)+'">Open Stripe Checkout</button>'
+   html+='<pre>'+esc(plan==='EnterprisePlus'?'Enterprise Plus':plan)+' • '+cash(cost,'USD')+' per month • '+info.limits[plan]+' daily model requests</pre>'
+   if(info.enabled&&(!contract||contract.status==='expired'||(contract.status==='pending'&&contract.plan===plan)))html+='<button data-plan="'+esc(plan)+'">Open Stripe Checkout</button>'
   }
   if(contract?.portal)html+='<button data-plan="">Manage subscription</button>'
   if(!state.portal)html+='<p><button id="finance">Download receipt and exception report</button></p>'

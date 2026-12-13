@@ -1,4 +1,4 @@
-# GovWinIQ 0.4.0 | Proposal assistant and tender imports
+# TenderLattice 0.4.0 | Proposal assistant and tender imports
 
 **Status — synthetic staging.** The adapters, queue, UI and reviewer controls were exercised using local HTTP test doubles. No weights or credentials are included. Live Qwen4 and Amazon Ergo execution, cluster rollout and commercial acceptance are outstanding. The deployment guide in docs/PRODUCTION.md covers the base stack.
 
@@ -42,7 +42,7 @@ US Bedrock routing is the default. The global profile requires an explicit chang
 
 The API and worker need identical model names, endpoint bases and tenant lists. Keep model credentials only in the dedicated worker. Use python advisor.py as the worker entry point outside the local demo. An authorized operator or admin with a current subscription may request assistance. Repeated requests with identical inputs reuse the job for that workspace revision. A workspace change invalidates outstanding results. The worker retries transient failures up to three attempts, checks the configured route before sending, and clears result bodies after seven days. Saved author responses follow the normal workspace retention policy.
 
-The initial daily organization limits are 5 Starter, 40 Professional and 200 Enterprise requests. These are engineering defaults in advisor.LIMITS. The quota counts new requests including failures, with a UTC day boundary. Retrying the same job internally does not consume another application quota unit. Provider charges can still accrue. Confirm margins and retention policies before sale.
+The initial daily organization limits are 5 Starter, 40 Professional, 100 Business, 200 Enterprise and 500 Enterprise Plus requests. These are engineering defaults in advisor.LIMITS. The quota counts new requests including failures, with a UTC day boundary. Retrying the same job internally does not consume another application quota unit. Provider charges can still accrue. Confirm margins and retention policies before sale.
 
 ## Deployment
 

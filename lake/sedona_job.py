@@ -3,7 +3,7 @@ from sedona.spark import SedonaContext
 
 config = (
     SedonaContext.builder()
-    .appName("GovWinIQ coverage")
+    .appName("TenderLattice coverage")
     .config("spark.ui.enabled", "false")
 )
 if os.getenv("SEDONA_JAR"):

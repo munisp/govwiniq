@@ -16,6 +16,18 @@ DIRECT = {
     "ng": "Nigeria · OCDS",
 }
 INDEX = {
+    "plans": (
+        "Development finance · procurement plans",
+        "worldbank.org afdb.org adb.org isdb.org",
+    ),
+    "early": (
+        "US · forecasts and industry days",
+        "acquisition.gov gsa.gov sam.gov hhs.gov dhs.gov",
+    ),
+    "regional": (
+        "Africa · national procurement portals",
+        "bpp.gov.ng tenders.go.ke nest.go.tz etenders.gov.za umucyo.gov.rw",
+    ),
     "state": (
         "US states",
         "alabama.gov alaska.gov az.gov arkansas.gov ca.gov colorado.gov ct.gov delaware.gov florida.gov georgia.gov hawaii.gov idaho.gov illinois.gov in.gov iowa.gov ks.gov ky.gov la.gov maine.gov maryland.gov mass.gov michigan.gov mn.gov ms.gov mo.gov mt.gov nebraska.gov nv.gov nh.gov nj.gov nm.gov ny.gov nc.gov nd.gov ohio.gov oklahoma.gov oregon.gov pa.gov ri.gov sc.gov sd.gov tn.gov texas.gov utah.gov vermont.gov virginia.gov wa.gov wv.gov wisconsin.gov wyo.gov",
@@ -280,6 +292,11 @@ def query(k, p, t):
             )
             hosts += " gov"
         seen = set()
+        intent = {
+            "plans": '("procurement plan" OR "general procurement notice" OR "plan de passation" OR "plano de aquisições")',
+            "early": '("forecast" OR "industry day" OR "sources sought" OR "request for information")',
+            "regional": '(tender OR procurement OR "appel d’offres" OR concurso OR مناقصة)',
+        }.get(k, "(tender OR procurement OR RFP OR solicitation OR EOI)")
         for scope in scopes:
             words = " ".join(
                 [
@@ -292,7 +309,7 @@ def query(k, p, t):
             res = requests.get(
                 "https://api.search.brave.com/res/v1/web/search",
                 params=dict(
-                    q=f"({scope}) (tender OR procurement OR RFP OR solicitation OR EOI) {words}",
+                    q=f"({scope}) {intent} {words}",
                     count=20,
                 ),
                 headers={
@@ -318,7 +335,11 @@ def query(k, p, t):
                     url,
                     Page().parse(v.get("description", "")),
                     lead=True,
-                    kind="Funding lead" if k == "gates" else "Indexed lead",
+                    kind=(
+                        "Early signal • verify timing"
+                        if k in ("plans", "early")
+                        else "Funding lead" if k == "gates" else "Indexed lead"
+                    ),
                 )
 
 
@@ -531,7 +552,7 @@ def install(app, db, identity, today, paid):
         if paid():
             with db() as q:
                 if not billing.valid(q, tenant):
-                    abort(402)
+                    abort(app.response_class("Payment required", status=402))
         return tenant
 
     @app.get("/market/file/<key>")
@@ -642,7 +663,11 @@ def install(app, db, identity, today, paid):
                     )
                 runner.submit(run, db, tenant, wid, today(), paid())
                 return dict(queued=True), 202
-            require(op in ("fetch", "upload", "annex"))
+            require(op in ("fetch", "upload", "annex", "extract"))
+            if op == "extract":
+                if "admin" not in identity()[2]:
+                    abort(403)
+                require(p.get("consent") is True, "Confirm document permission")
             if op == "fetch":
                 with db() as q:
                     row = q(
@@ -678,6 +703,8 @@ def install(app, db, identity, today, paid):
                     "Cannot extract this document. Supply searchable PDF, DOCX or plain text."
                 ) from None
             key = hashlib.sha256(data).hexdigest()
+            if op == "extract":
+                return dict(key=key, full=full)
             with db() as q:
                 q(
                     "INSERT INTO bid_docs VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
