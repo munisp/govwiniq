@@ -103,7 +103,7 @@ class Tenders(unittest.TestCase):
         bad = dict(
             self.release,
             ocid="example",
-            tender=dict(self.release["tender"], value=dict(currency="EUR")),
+            tender=dict(self.release["tender"], value=dict(currency="XXX")),
         )
         with self.assertRaises(ValueError):
             self.import_rows([bad])

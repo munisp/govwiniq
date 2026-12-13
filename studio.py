@@ -151,7 +151,7 @@ def issues(r):
         errors.append("Refresh commercial schedule")
     for i, (x, vol) in enumerate(zip(r["req"], pub["volumes"]), 1):
         if vol != "Commercial" and re.search(
-            r"(?i)(?:[$₦]\s*\d|\b(?:USD|NGN)\s*[0-9]|\d[\d,.]*\s*(?:USD|NGN)\b)",
+            r"(?i)(?:[$₦€£]\s*\d|\b(?:USD|NGN|GBP|EUR|ZAR|KES|TZS|GHS|EGP|CAD|AUD|INR|ZMW|AOA|ETB|MZN)\s*[0-9]|\d[\d,.]*\s*(?:USD|NGN|GBP|EUR|ZAR|KES|TZS|GHS|EGP|CAD|AUD|INR|ZMW|AOA|ETB|MZN)\b)",
             x["body"] + " " + x.get("response", ""),
         ):
             errors.append(f"Check monetary content in R{i} and move it to Commercial")

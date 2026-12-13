@@ -2,7 +2,7 @@
 
 import time, uuid, json, datetime as dt, hashlib
 from flask import request, abort
-import advisor
+import advisor, readiness_bid
 from common import require, text, date
 
 
@@ -32,6 +32,39 @@ def install(app, db, identity, dsn):
         today = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
         lock = " FOR UPDATE" if post and dsn else ""
         try:
+            verified = None
+            if p.get("op") == "verify" and p.get("uei"):
+                require(p.get("consent") is True)
+                listing = text(p, "listing")
+                with db() as q:
+                    if not advisor.limit(q, tenant):
+                        abort(402)
+                    row = q(
+                        "SELECT body FROM team_directory WHERE listing=? AND tenant<>? AND expires>?",
+                        (listing, tenant, now),
+                    ).fetchone()
+                    if not row:
+                        abort(404)
+                    body = row[0]
+                    require(
+                        not q(
+                            "SELECT 1 FROM team_checks WHERE tenant=? AND listing=? AND digest=? AND expires>=?",
+                            (
+                                tenant,
+                                listing,
+                                hashlib.sha256(body.encode()).hexdigest(),
+                                str(today),
+                            ),
+                        ).fetchone(),
+                        "Revoke existing review before replacing it",
+                    )
+                uei = text(p, "uei").upper()
+                expiry = readiness_bid.sam_result(
+                    dict(reference=uei, company=json.loads(body)["company"]), today
+                )
+                verified = hashlib.sha256(body.encode()).hexdigest()
+                now = int(time.time())
+                require(dt.datetime.fromtimestamp(now, dt.timezone.utc).date() == today)
             with db() as q:
                 if not advisor.limit(q, tenant):
                     abort(app.response_class("Payment required", status=402))
@@ -119,6 +152,18 @@ def install(app, db, identity, dsn):
                             and p.get("consent") is True,
                             "Confirm credentials, exclusion and conflict checks, valid for up to one year",
                         )
+                        evidence = text(p, "evidence", 1200)
+                        if verified:
+                            require(cards[key]["digest"] == verified)
+                            until = min(
+                                until,
+                                dt.date.fromisoformat(expiry),
+                                today + dt.timedelta(days=6),
+                            )
+                            require(until >= today)
+                            evidence = f"SAM All Awards • {uei} • checked {today} • registration expires {expiry} • {evidence}"
+                        else:
+                            evidence = "Manual review • " + evidence
                         q(
                             "INSERT INTO team_checks VALUES(?,?,?,?,?,?) ON CONFLICT(tenant,listing) DO UPDATE SET digest=excluded.digest,expires=excluded.expires,actor=excluded.actor,evidence=excluded.evidence",
                             (
@@ -127,7 +172,7 @@ def install(app, db, identity, dsn):
                                 cards[key]["digest"],
                                 str(until),
                                 actor,
-                                text(p, "evidence", 1200),
+                                evidence,
                             ),
                         )
                     elif op == "revoke":

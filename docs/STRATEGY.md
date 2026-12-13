@@ -34,7 +34,7 @@ Review agency, period, obligations, options and scope. Recipient totals use norm
 
 ## Price to win
 
-Set the capture plan and labor rates. Enter expected delivery months, cost stress, minimum margin, optional buyer ceiling and rationale. USD and NGN stay separate. No automatic adjustment for exchange rates, inflation, tax, options or different contract structures is applied.
+Set the capture plan and labor rates. Enter expected delivery months, cost stress, minimum margin, optional buyer ceiling and rationale. All bid currencies stay separate. No automatic adjustment for exchange rates, inflation, tax, options or different contract structures is applied.
 
 - Stressed delivery cost equals estimated delivery cost times one plus the stress percentage. The floor divides that figure by one minus the minimum contribution margin. Both round upward to whole minor units. Pursuit expense appears in net proceeds if won and the break-even win rate.
 - Normalize a comparison by multiplying the approved amount by proposed months divided by historical months, then by the approved scope percentage. Use 100 for equal scope. This linear adjustment may be inappropriate for fixed milestones. At least three comparable records are required for interpolated quartiles.

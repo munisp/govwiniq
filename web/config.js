@@ -9,6 +9,7 @@ cfg.top.push('watch');cfg.forms.watch=['Daily watch','query|Up to five SAM.gov s
 cfg.forms.plan=['Capture plan','lead|Capture lead','cutoff|Local cutoff with offset, e.g. 2030-09-15T16:00-04:00','channel|Delivery channel and instructions','reference|Notice section for cutoff and delivery','strategy|Buyer priority, differentiator and supporting evidence|long','offer|Proposed total price in bid currency','other|Nonlabor delivery costs in bid currency','pursuit|Total bid preparation cost in bid currency']
 cfg.forms.evaluate=['Rate response','number|Requirement number|number','factor|Evaluation factor and section','weight|Internal weight 1–100|number','quality|Quality 1–5 (3 meets, 5 exceptional)|number','rationale|Justify rating and identify improvements|long']
 
-cfg.forms.new.push("currency|Bid currency|USD/NGN")
+const bidCurrencies="USD NGN GBP EUR ZAR KES TZS GHS EGP CAD AUD INR ZMW AOA ETB MZN".split(" ")
+cfg.forms.new.push("currency|Bid currency|"+bidCurrencies.join("/"))
 cfg.top.push('ocds')
-cfg.forms.ocds=['Import tenders','package|OCDS release package JSON · USD or NGN · up to 100 releases|long']
+cfg.forms.ocds=['Import tenders','package|OCDS release package JSON · supported currencies · up to 100 releases|long']

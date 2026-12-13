@@ -2,6 +2,7 @@
 
 import datetime as dt, re, hashlib, json
 from collections import Counter
+from common import CURRENCIES
 from common import text, require, cents, money
 
 UTC = dt.timezone.utc
@@ -219,7 +220,7 @@ def dashboard(s, t):
         offer_total=sum(x["offer"] for x in open_bids if x["currency"] == "USD"),
         totals={
             code: sum(x["offer"] for x in open_bids if x["currency"] == code)
-            for code in ("USD", "NGN")
+            for code in CURRENCIES
             if any(x["currency"] == code for x in open_bids)
         },
     )

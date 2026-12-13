@@ -1,9 +1,17 @@
+{{- if .Values.production }}
+{{- if not (and .Values.advisor .Values.dapr .Values.outbox .Values.consumer .Values.apisixRoute (eq .Values.scheduler "temporal") .Values.fluvioConfigSecret .Values.modelSecret .Values.interviewSecret (ne .Values.modelSecret .Values.interviewSecret) .Values.qwenTenants .Values.ergoTenants (or .Values.localQwen.enabled (hasPrefix "https://" .Values.qwenURL)) (hasPrefix "https://" .Values.ergoURL)) }}
+{{- fail "Production requires Temporal, Dapr, APISIX, outbox, Fluvio, consumer and both model routes with separate credentials" }}
+{{- end }}
+{{- if or (contains ".invalid" (cat .Values.qwenURL .Values.ergoURL .Values.hostname .Values.image)) (not (regexMatch "@sha256:[a-f0-9]{64}$" .Values.image)) }}
+{{- fail "Supply production endpoints and an immutable image" }}
+{{- end }}
+{{- end }}
 {{- if .Values.advisor }}
 {{- if not (or (and (or .Values.qwenURL .Values.localQwen.enabled) .Values.qwenTenants) (and .Values.ergoURL .Values.ergoTenants)) }}
 {{- fail "Choose an endpoint and explicitly allow at least one workspace" }}
 {{- end }}
-{{- if and (contains ".amazonaws.com" .Values.ergoURL) (not .Values.modelSecret) }}
-{{- fail "A Bedrock modelSecret is required for the advisor worker" }}
+{{- if and (contains ".amazonaws.com" .Values.ergoURL) (not (and .Values.modelSecret .Values.interviewSecret)) }}
+{{- fail "Bedrock requires modelSecret and interviewSecret" }}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap

@@ -1,6 +1,7 @@
 # Override the Qwen URL with your approved private inference endpoint.
 advisor: true
 modelSecret: govwiniq-model-keys
+interviewSecret: govwiniq-interview-keys
 qwenURL: "https://qwen.example.invalid/v1"
 qwenTenants: "synthetic-pilot"
 # Enable only after approving an AWS region and account, and adding ERGO_KEY.

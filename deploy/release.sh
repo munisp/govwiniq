@@ -15,11 +15,20 @@ kube get ingressclass apisix >/dev/null
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 values=${VALUES:-chart/values.yaml}
-helm lint chart -f "$values"
-helm template "$name" chart --namespace "$name" -f "$values" --set-string image="$IMAGE" --set-string hostname="$HOST" >"$tmp"
+profile=chart/values.yaml
+if [ "${1:-validate}" = production ] || [ "${1:-validate}" = validate-production ]; then
+ : "${VALUES:?site values file required}"
+ profile=deploy/production.yaml
+ kube get secret govwiniq-model-keys govwiniq-interview-keys govwiniq-kafka govwiniq-fluvio -o name >/dev/null
+fi
+action=${1:-validate}
+set -- -f "$profile" -f "$values" --set-string image="$IMAGE" --set-string hostname="$HOST"
+if [ "$profile" = deploy/production.yaml ]; then set -- "$@" --set production=true; fi
+helm lint chart "$@"
+helm template "$name" chart --namespace "$name" "$@" >"$tmp"
 kube apply --dry-run=server -f "$tmp"
-if [ "${1:-validate}" = deploy ]; then
- helm upgrade --install "$name" chart -f "$values" --namespace "$name" --kube-context "$CONTEXT" --atomic --wait --timeout 12m --set-string image="$IMAGE" --set-string hostname="$HOST"
+if [ "$action" = deploy ] || [ "$action" = production ]; then
+ helm upgrade --install "$name" chart "$@" --namespace "$name" --kube-context "$CONTEXT" --atomic --wait --timeout 12m
  for resource in $(kube get deployment -l app="$name" -o name); do kube rollout status "$resource" --timeout=2m; done
  curl --fail --max-time 10 "https://$HOST/ready"
 fi

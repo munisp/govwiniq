@@ -50,11 +50,14 @@ spec:
             {{- if and $.Values.advisor (or (eq $role "api") (eq $role "advisor")) }}
             - configMapRef: {name: {{ $name }}-models}
             {{- end }}
+            {{- if and $.Values.advisor (eq $role "api") $.Values.interviewSecret }}
+            - secretRef: {name: {{ $.Values.interviewSecret }}}
+            {{- end }}
             {{- if and (eq $role "advisor") $.Values.modelSecret }}
             - secretRef: {name: {{ $.Values.modelSecret }}}
             {{- end }}
           env:
-            {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
+            {{- if and (or (eq $role "advisor") (eq $role "api")) $.Values.localQwen.enabled }}
             - {name: QWEN4_CA, value: /trust/ca.crt}
             {{- end }}
             {{- if and (eq $role "outbox") $.Values.fluvioConfigSecret }}
@@ -76,7 +79,7 @@ spec:
             - {name: fluvio, mountPath: /tmp/.fluvio, readOnly: true}
             {{- end }}
             - {name: scratch, mountPath: /tmp}
-            {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
+            {{- if and (or (eq $role "advisor") (eq $role "api")) $.Values.localQwen.enabled }}
             - {name: trust, mountPath: /trust, readOnly: true}
             {{- end }}
 
@@ -103,7 +106,7 @@ spec:
         - {name: fluvio, secret: {secretName: {{ $.Values.fluvioConfigSecret | quote }}, defaultMode: 0440}}
         {{- end }}
         - {name: scratch, emptyDir: {sizeLimit: 256Mi}}
-        {{- if and (eq $role "advisor") $.Values.localQwen.enabled }}
+        {{- if and (or (eq $role "advisor") (eq $role "api")) $.Values.localQwen.enabled }}
         - {name: trust, configMap: {name: {{ $.Values.localQwen.caConfig }}}}
         {{- end }}
         {{- end }}

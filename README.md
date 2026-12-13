@@ -1,6 +1,8 @@
 # TenderLattice
 
-**Version 0.11.0 • production candidate, launch blocked**
+**Version 0.12.0 • production candidate, launch blocked**
+
+See the [0.12 production release guide](docs/RELEASE12.md) for international procurement, partner checks, calibration and launch gates.
 
 Start with [CRM, cases and integrations](docs/CRM.md) for version 0.11 and the [contact import example](docs/contacts-example.csv).
 

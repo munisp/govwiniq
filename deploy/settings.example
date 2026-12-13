@@ -61,3 +61,17 @@ DYNAMICS_TOKEN=
 GRAPH_DRIVE=
 GRAPH_FOLDER=
 GRAPH_TOKEN=
+# Optional approved international release package for one workspace
+GLOBAL_OCDS_URL=
+GLOBAL_OCDS_HOST=
+GLOBAL_OCDS_COUNTRY=
+GLOBAL_OCDS_TENANT=
+# Review process only. Never put model credentials or historical data in the shared runtime secret.
+# OUTCOMES_CSV=/protected/one-workspace.csv
+# ALLOW_MODEL_PROBES=no
+# QWEN4_URL=
+# QWEN4_TENANTS=
+# QWEN4_KEY=
+# ERGO_URL=
+# ERGO_TENANTS=
+# ERGO_KEY=

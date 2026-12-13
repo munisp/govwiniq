@@ -234,7 +234,7 @@ def apply(s, a, p, t):
             )
         )
     elif a == "new":
-        require(p.get("currency", "USD") in ("USD", "NGN"))
+        require(p.get("currency", "USD") in CURRENCIES)
         src = text(p, "source")
         require(
             not any(x["source"] == src and x["name"] == p["name"] for x in s["items"]),

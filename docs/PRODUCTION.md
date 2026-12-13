@@ -1,6 +1,6 @@
 # TenderLattice 0.5.0 | Capture workflow and deployment
 
-**Release decision — synthetic staging only.** The project runs independently with its own Git history, application, workers, credentials, data and deployment chart. Use the working name internally pending brand clearance. This release implements a US contracting workflow. Manual pursuits and OCDS imports support USD and NGN. See ASSISTANT.md for the model worker and new features. No live Nigerian feed, exchange rate conversion or automatic government submission is enabled.
+**Release decision — synthetic staging only.** The project runs independently with its own Git history, application, workers, credentials, data and deployment chart. Use the working name internally pending brand clearance. This release implements a US contracting workflow. Manual pursuits and OCDS imports support the 16 currencies in RELEASE12.md. See ASSISTANT.md for the model worker and new features. No live Nigerian feed, exchange rate conversion or automatic government submission is enabled.
 
 See [Commissioning](COMMISSIONING.md) for the scheduled Nigerian package importer, offline history study, model benchmarks and operational checks.
 

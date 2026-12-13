@@ -1,4 +1,4 @@
-image: "registry.example.invalid/govwiniq:v0.11.0"
+image: "registry.example.invalid/govwiniq:v0.12.0"
 runtimeSecret: govwiniq-runtime
 hostname: govwiniq.example.invalid
 tlsSecret: govwiniq-tls
@@ -13,6 +13,8 @@ daprKafkaSecret: govwiniq-kafka
 consumer: false
 advisor: false
 modelSecret: ""
+interviewSecret: ""
+production: false
 qwenURL: ""
 qwenModel: "Qwen/Qwen4-35B-A3B"
 qwenTenants: ""

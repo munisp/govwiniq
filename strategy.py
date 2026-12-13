@@ -4,6 +4,7 @@ import base64, csv, io, datetime as dt, hashlib, json, math, re, time
 from urllib.parse import urlsplit, quote
 
 from flask import request, abort
+from common import CURRENCIES
 from common import require, text, cents
 from intelligence import tokens
 import advisor, capture, history, specialist, discovery
@@ -225,7 +226,7 @@ def award(p, t):
         "Use a public HTTPS award link",
     )
     code = text(p, "currency")
-    require(code in ("USD", "NGN"))
+    require(code in CURRENCIES)
     start, end = (dt.date.fromisoformat(text(p, k)) for k in ("start", "end"))
     require(start <= t and end > start, "Check performance dates")
     return dict(

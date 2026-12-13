@@ -301,7 +301,31 @@ class Desk(unittest.TestCase):
             expires=str(main.today() + dt.timedelta(days=9)),
             evidence="private-reference",
         )
-        send("verify", listing=partner(a), **evidence)
+        with patch("readiness_bid.sam_result", side_effect=ValueError()):
+            send("verify", 422, listing=partner(a), uei="ABCDEFGHIJKL", **evidence)
+            self.assertFalse(
+                next(x for x in current()["partners"] if x["name"] == "firm" + a)[
+                    "check"
+                ]
+            )
+
+        def change_card(*_):
+            with main.db() as q:
+                q("UPDATE team_directory SET body=body || ' ' WHERE tenant=?", (a,))
+            return evidence["expires"]
+
+        with patch("readiness_bid.sam_result", side_effect=change_card):
+            send("verify", 422, listing=partner(a), uei="ABCDEFGHIJKL", **evidence)
+        with patch("readiness_bid.sam_result", return_value=evidence["expires"]) as sam:
+            send("verify", listing=partner(a), uei="ABCDEFGHIJKL", **evidence)
+            sam.assert_called_once_with(
+                dict(reference="ABCDEFGHIJKL", company="firm" + a), main.today()
+            )
+            check = next(x for x in current()["partners"] if x["name"] == "firm" + a)[
+                "check"
+            ]
+            self.assertIn("SAM All Awards", check["evidence"])
+            self.assertEqual(check["expires"], str(main.today() + dt.timedelta(days=6)))
         send("invite", listing=partner(a), title="Test case")
         room = current()["rooms"][0]["id"]
         send("share", 422, room=room, version=1, body="too early")

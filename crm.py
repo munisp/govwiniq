@@ -4,6 +4,7 @@ import datetime as dt, hashlib, json, re, time, uuid
 from collections import Counter, defaultdict
 from flask import request, abort
 import advisor, ops, capture
+from common import CURRENCIES
 from common import text, require, cents, date
 
 SLA = {"Critical": (1, 8), "High": (4, 24), "Normal": (12, 72), "Low": (24, 168)}
@@ -194,7 +195,7 @@ def fields(r, p):
         )
     if kind == "deal":
         currency = text(p, "currency")
-        require(currency in ("USD", "NGN"))
+        require(currency in CURRENCIES)
         r.update(
             amount=cents(p, "amount"),
             currency=currency,

@@ -44,7 +44,7 @@ For the vector example use PySpark 3.5.5, Apache Sedona 1.7.2 and SEDONA_JAR poi
 ## Inference and procurement
 
 1. Choose a GPU instance, precision and context size against a measured memory budget. Set ACCOUNT_ID, AWS_REGION, CLUSTER_NAME, NODE_ROLE_ARN, PRIVATE_SUBNETS and GPU_INSTANCE. The optional EKS plan in deploy/gpu-plan.sh creates a CloudFormation change set for review. It does not execute it. DESIRED_NODES defaults to zero. Review region, subnet access, quotas and spend before execution. Supply the NVIDIA device plugin, weights volume, TLS materials and approved vLLM digest. Set localQwen.dedicatedPool=true when using this node group. The pool template was parsed locally. AWS validation is outstanding.
-2. Follow ASSISTANT.md for model endpoints, tenant routes and keys. Combine staging and private model values with the approved Bedrock route. Keep model keys in the advisor secret. Verify the actual model IDs, region, data permissions and account entitlements before benchmarking. No GPU or Bedrock inference was measured here.
+2. Follow ASSISTANT.md for model endpoints, tenant routes and keys. Combine staging and private model values with the approved Bedrock route. Configure the advisor and interview secrets per RELEASE12.md. Verify the actual model IDs, region, data permissions and account entitlements before benchmarking. No GPU or Bedrock inference was measured here.
 3. After cost approval, run each command below in the authorized provider environment. Each issues 15 synthetic requests. Preserve reports alongside the deployment digest, hardware, provider usage and errors. Compare p95 and validated fraction against thresholds approved before the run. A valid citation format alone cannot establish proposal quality.
 4. Set SAM_API_KEY and an optional SAM_CHECK_QUERY with recent results. Set NG_OCDS_URL to an approved HTTPS OCDS release package and NG_OCDS_TENANT to one subscribed workspace. The scheduled importer reads up to 100 releases and 1,500,000 bytes, rejects redirects, and retries ordinary failures up to four attempts per day. Inspect Portfolio for results and independently compare IDs, deadlines, cancellations and updates with the publisher. A Kaduna endpoint returned HTTP 500 during a trial. Neither national feed is accepted. The importer does not crawl or paginate a catalog.
 
@@ -80,9 +80,9 @@ Run python deploy/addons.py /approved/addons.json to lint and render. Add --cont
 
 ## Launch decision
 
-Use deploy/release.sh to validate an isolated candidate, then its deploy option during an authorized installation window. Keep public traffic disabled. The chart and release script do not enforce organizational sign-off. Configure the release process to require a successful deploy/review.sh job before switching traffic. Use the actual candidate environment and target configuration for all checks. Keep credentials out of shell history and logs.
+Use deploy/release.sh validate-production to validate an isolated candidate, then its production option during an authorized installation window. Keep public traffic disabled. The chart and release script do not enforce organizational sign-off. Configure the release process to require a successful deploy/review.sh job before switching traffic. Use the actual candidate environment and target configuration for all checks. Keep credentials out of shell history and logs.
 
-The staging check python readiness.py --runtime --models uses the test merchant and may incur inference costs. For production, supply the deployed runtime settings including live billing flags, both model routes for AUTOMATION_TENANT, integration endpoints, CONTEXT, IMAGE, PUBLIC_URL and EVIDENCE_DIR. Use a recently active validation tenant with settled journals and no pending deliveries. Run deploy/review.sh from a protected runner. It compares five deployment image references, verifies rollout and readiness, and invokes python commission.py with --online. That command checks price records, discovery keys, delivery and heartbeat state, revision agreement, latest search projection, all tenant journal transfers and sample procurement data. It does not initiate payments, post ledger entries or call inference. Feed queries consume API quota.
+The staging check python readiness.py --runtime --models uses the test merchant and may incur inference costs. For production, supply the deployed runtime settings including live billing flags, both model routes for AUTOMATION_TENANT, integration endpoints, CONTEXT, IMAGE, PUBLIC_URL and EVIDENCE_DIR. Use a recently active validation tenant with settled journals and no pending deliveries. Run deploy/review.sh from a protected runner. It compares five deployment image references, verifies rollout and readiness, and invokes python commission.py with --online. That command checks price records, discovery keys, delivery and heartbeat state, revision agreement, latest search projection, all tenant journal transfers and sample procurement data. It checks CRM, Graph, invoice and historical evidence as described in RELEASE12.md. It does not initiate payments or post ledger entries. Set ALLOW_MODEL_PROBES=yes to allow billable synthetic inference. Without this approval the review stays blocked. Feed queries consume API quota.
 
 Maintain an externally approved, read-only evidence directory. Include acceptance.json and one PDF named for each record key. The following is an incomplete example.
 
@@ -93,7 +93,8 @@ Maintain an externally approved, read-only evidence directory. Include acceptanc
   "records": {
     "capacity": {
       "status": "accepted",
-      "owner": "responsible reviewer",
+      "owner": "responsible operator",
+      "reviewer": "independent reviewer",
       "ticket": "change reference",
       "verified": "2026-12-12",
       "expires": "2027-01-12",
@@ -103,6 +104,6 @@ Maintain an externally approved, read-only evidence directory. Include acceptanc
 }
 ```
 
-Required keys are qwen4, ergo, sam, nigeria, stripe, keycloak, tigerbeetle, opensearch, fluvio, openappsec, wazuh, opencti, kubecost, flink, spark, ray, sedona, outcomes, capacity, recovery, security and support. Each document must be between one byte and 32 MiB. The tool checks hashes, dates and metadata. A separate reviewer must authenticate owners, confirm evidence content and verify change authorization. Keep the manifest under independent change control.
+Required keys are crm, microsoft, international, qwen4, ergo, sam, nigeria, stripe, keycloak, tigerbeetle, opensearch, fluvio, openappsec, wazuh, opencti, kubecost, flink, spark, ray, sedona, outcomes, capacity, recovery, security and support. Each document must be between one byte and 32 MiB. The tool checks hashes, dates and metadata. A separate reviewer must authenticate owners, confirm evidence content and verify change authorization. Keep the manifest under independent change control.
 
 Define peak concurrency, response targets, maximum data loss and maximum recovery time before the production exercises. Record sustained authenticated tests, backlog drain, independent backup restore, regional recovery, failback, operational ownership and security acceptance. Missing configuration, stale evidence or incomplete live checks block review with exit code 2. Passing permits a release review only. If verification fails, withhold traffic, restore the previous approved release where appropriate and repeat checks.

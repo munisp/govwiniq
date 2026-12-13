@@ -1,6 +1,7 @@
 """Import operator-supplied OCDS tender releases with explicit currency and dates."""
 
 import json, datetime as dt, hashlib
+from common import CURRENCIES
 from common import require, text
 import capture
 
@@ -53,8 +54,8 @@ def ingest(s, p, t):
         )
         currency = value.get("currency") or (previous and previous.get("currency"))
         require(
-            currency in ("USD", "NGN"),
-            "An explicit USD or NGN tender value currency is required",
+            currency in CURRENCIES,
+            "An explicit supported two-decimal currency is required",
         )
         end = period.get("endDate")
         if status == "active":

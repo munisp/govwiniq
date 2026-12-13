@@ -11,6 +11,8 @@ import billing, domain, recommendations
 
 # Each indexed result must come from a selected publisher.
 DIRECT = {
+    "uk": "UK · Find a Tender",
+    "global_ocds": "International · approved OCDS release package",
     "sam": "Federal · SAM.gov",
     "wb": "World Bank · projects",
     "ng": "Nigeria · OCDS",
@@ -88,10 +90,13 @@ def current(q, tenant, item):
     row = q(
         "SELECT digest FROM bid_versions WHERE tenant=? AND id=?", (tenant, ref)
     ).fetchone()
-    return bool(row and row[0] == digest)
+    return bool(row and row[0] != "withdrawn" and row[0] == digest)
 
 
 def init(q):
+    q(
+        "CREATE TABLE IF NOT EXISTS bid_release_times(tenant TEXT,id TEXT,published TEXT,PRIMARY KEY(tenant,id))"
+    )
     q(
         "CREATE TABLE IF NOT EXISTS bid_versions (tenant TEXT,id TEXT,digest TEXT,PRIMARY KEY(tenant,id))"
     )
@@ -111,7 +116,7 @@ def profile(p):
     keys = p.get("sources")
     require(
         isinstance(keys, list)
-        and 1 <= len(keys) <= 20
+        and 1 <= len(keys) <= len(DIRECT) + len(INDEX)
         and all(isinstance(k, str) and k in {**DIRECT, **INDEX} for k in keys),
         "Select publishers",
     )
@@ -208,9 +213,163 @@ def notice(k, ref, title, buyer, place, due, url, body="", links=(), **opts):
     )
 
 
+UK = "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages"
+
+
+def ocds_pages(k):
+    url = UK + "?stages=tender&limit=50" if k == "uk" else os.environ["GLOBAL_OCDS_URL"]
+    require(
+        valid(
+            url,
+            (
+                "www.find-tender.service.gov.uk"
+                if k == "uk"
+                else os.environ["GLOBAL_OCDS_HOST"]
+            ),
+        )
+    )
+    seen = set()
+    for _ in range(3):
+        require(url not in seen, "Repeated page")
+        seen.add(url)
+        with requests.get(
+            url, stream=True, timeout=(4, 15), allow_redirects=False
+        ) as response:
+            require(response.status_code == 200)
+            data = bytearray()
+            for chunk in response.iter_content(65536):
+                data.extend(chunk)
+                require(len(data) <= 8000000)
+        page = json.loads(data)
+        require(isinstance(page["releases"], list) and len(page["releases"]) <= 500)
+        yield from page["releases"]
+        url = (page.get("links") or {}).get("next")
+        if not url or k != "uk":
+            break
+        require(url.split("?")[0] == UK)
+
+
+def international(k, t, updates=None):
+    import capture
+
+    latest = {}
+    failure = None
+    pages = iter(ocds_pages(k))
+    while True:
+        try:
+            release = next(pages)
+        except StopIteration:
+            break
+        except (requests.RequestException, ValueError, KeyError) as exc:
+            failure = exc
+            break
+        if not release.get("tender") and "tenderCancellation" not in release.get(
+            "tag", []
+        ):
+            continue
+        key = text(release, "ocid")
+        stamp = dt.datetime.fromisoformat(text(release, "date"))
+        require(stamp.tzinfo)
+        if key not in latest or stamp > latest[key][0]:
+            latest[key] = (stamp, release)
+    for key, (stamp, release) in latest.items():
+        uid = hashlib.sha256((k + "|" + key).encode()).hexdigest()[:24]
+        if updates is not None:
+            updates[uid] = (
+                stamp.astimezone(dt.timezone.utc).isoformat(timespec="microseconds"),
+                "withdrawn",
+            )
+        tender = release.get("tender") or {}
+        if tender.get("status") != "active" or "tenderCancellation" in release.get(
+            "tag", []
+        ):
+            continue
+        due = (tender.get("tenderPeriod") or {}).get("endDate")
+        if not due:
+            continue
+        end = dt.datetime.fromisoformat(due)
+        if not end.tzinfo or end <= capture.instant(t):
+            continue
+        buyer = (release.get("buyer") or tender.get("procuringEntity") or {}).get(
+            "name", ""
+        )
+        country = "United Kingdom" if k == "uk" else os.environ["GLOBAL_OCDS_COUNTRY"]
+        ref = text(release, "id")
+        host = (
+            "www.find-tender.service.gov.uk"
+            if k == "uk"
+            else os.environ["GLOBAL_OCDS_HOST"]
+        )
+        links = [
+            d["url"]
+            for d in tender.get("documents") or []
+            if d.get("url") and valid(d["url"], host)
+        ]
+        url = (
+            "https://www.find-tender.service.gov.uk/Notice/"
+            + requests.utils.quote(ref, safe="")
+            if k == "uk"
+            else (links[0] if links else "")
+        )
+        currency = (tender.get("value") or {}).get("currency", "")
+        body = "\n".join(
+            [
+                tender.get("description") or "",
+                "OCID " + key,
+                "Release " + ref,
+                "Deadline " + due,
+                "Currency " + str(currency or "Confirm with buyer"),
+            ]
+        )
+        item = notice(
+            k,
+            key,
+            tender.get("title"),
+            buyer,
+            country,
+            due,
+            url,
+            body,
+            links,
+            kind="Tender",
+            currency=currency,
+            release=ref,
+            published=stamp.isoformat(),
+        )
+
+        if updates is not None:
+            updates[uid] = (updates[uid][0], revision(item))
+        yield item
+    if failure:
+        raise failure
+
+
+def record_updates(q, tenant, updates, found):
+    for uid, (published, digest) in sorted(updates.items()):
+        if (
+            uid not in found
+            and not q(
+                "SELECT 1 FROM bid_versions WHERE tenant=? AND id=?", (tenant, uid)
+            ).fetchone()
+        ):
+            continue
+        if not q(
+            "INSERT INTO bid_release_times VALUES(?,?,?) ON CONFLICT(tenant,id) DO UPDATE SET published=excluded.published WHERE bid_release_times.published<=excluded.published",
+            (tenant, uid, published),
+        ).rowcount:
+            found.pop(uid, None)
+            continue
+        q(
+            "UPDATE bid_versions SET digest=? WHERE tenant=? AND id=? AND digest<>?",
+            (digest, tenant, uid, digest),
+        )
+
+
 def query(k, p, t):
     term = p["query"]
-    if k == "sam":
+    if k in ("uk", "global_ocds"):
+        yield from international(k, t)
+    elif k == "sam":
         for v in domain.sam(dict(query=term), t):
             if str(v.get("active", "yes")).lower() == "no":
                 continue
@@ -378,6 +537,13 @@ def matches(x, p, t):
 
 
 def enabled(k, t):
+    if k == "uk":
+        return True
+    if k == "global_ocds":
+        return bool(
+            os.getenv("GLOBAL_OCDS_TENANT") == t
+            and all(os.getenv("GLOBAL_OCDS_" + v) for v in ("URL", "HOST", "COUNTRY"))
+        )
     if k == "wb":
         return True
     if k == "ng":
@@ -406,15 +572,22 @@ def run(db, tenant, wid, t, paid, manual=False):
         ).rowcount:
             return
 
+    changes = {k: {} for k in cfg["sources"]}
+
     def collect(k):
         found = {}
         if not enabled(k, tenant):
             return k, found, "Not connected"
         try:
-            for x in query(k, cfg, t):
-                if x["title"] and matches(x, cfg, t):
+            stream = (
+                international(k, t, changes[k])
+                if k in ("uk", "global_ocds")
+                else query(k, cfg, t)
+            )
+            for x in stream:
+                if len(found) < 50 and x["title"] and matches(x, cfg, t):
                     found[x["id"]] = x
-                if len(found) >= 50:
+                if len(found) >= 50 and k not in ("uk", "global_ocds"):
                     break
         except Exception:
             return k, found, "Partial" if found else "Unavailable"
@@ -435,6 +608,7 @@ def run(db, tenant, wid, t, paid, manual=False):
         ).rowcount:
             return
         for k, found, status in results:
+            record_updates(q, tenant, changes[k], found)
             if status == "Checked":
                 q(
                     "DELETE FROM bid_hits WHERE tenant=? AND watch=? AND publisher=?",
@@ -511,9 +685,12 @@ def read(data, ext):
 def retrieve(x, idx):
     if idx == -1 and not x.get("lead") and x["body"]:
         return x["body"].encode(), "txt", x["url"]
-    hosts = {"sam": "sam.gov", "wb": "worldbank.org"}.get(x["source"]) or sources().get(
-        x["source"], ("", "")
-    )[1]
+    hosts = {
+        "sam": "sam.gov",
+        "wb": "worldbank.org",
+        "uk": "www.find-tender.service.gov.uk",
+        "global_ocds": os.getenv("GLOBAL_OCDS_HOST", ""),
+    }.get(x["source"]) or sources().get(x["source"], ("", ""))[1]
     if x["source"] in ("local", "state"):
         hosts += " gov"
     url = x["url"] if idx == -1 else x["links"][idx]

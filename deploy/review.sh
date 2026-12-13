@@ -12,4 +12,6 @@ for role in api worker outbox consumer advisor; do
   [[ "$replicas" =~ ^[1-9][0-9]*$ ]]
 done
 test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 "${PUBLIC_URL%/}/ready")" = 200
-python commission.py "$EVIDENCE_DIR" --online
+opts=(--online)
+if [[ "${ALLOW_MODEL_PROBES:-no}" == yes ]]; then opts+=(--models); fi
+python commission.py "$EVIDENCE_DIR" "${opts[@]}"

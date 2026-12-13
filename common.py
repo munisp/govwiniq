@@ -33,8 +33,11 @@ def cents(p, key):
         raise ValueError("Invalid amount")
 
 
+CURRENCIES = "USD NGN GBP EUR ZAR KES TZS GHS EGP CAD AUD INR ZMW AOA ETB MZN".split()
+
+
 def money(n, currency="USD"):
-    return ("NGN " if currency == "NGN" else "$") + f"{Decimal(n)/100:,.2f}"
+    return ("$" if currency == "USD" else currency + " ") + f"{Decimal(n)/100:,.2f}"
 
 
 def find(rows, p):

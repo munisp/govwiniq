@@ -1,11 +1,11 @@
-"""Read-only production checks. Approval records remain under external change control."""
+"""Read-only production checks with optional synthetic inference. Approval records remain under external change control."""
 
 import argparse, datetime as dt, hashlib, json, os, re
 from pathlib import Path
 import requests
 import billing, domain, feeds, integrations, models, preflight, readiness
 
-GATES = "qwen4 ergo sam nigeria stripe keycloak tigerbeetle opensearch fluvio openappsec wazuh opencti kubecost flink spark ray sedona outcomes capacity recovery security support".split()
+GATES = "crm microsoft international qwen4 ergo sam nigeria stripe keycloak tigerbeetle opensearch fluvio openappsec wazuh opencti kubecost flink spark ray sedona outcomes capacity recovery security support".split()
 
 
 def evidence(path, image, now):
@@ -27,6 +27,14 @@ def evidence(path, image, now):
                 record["status"] != "accepted"
                 or not record["owner"].strip()
                 or not record["ticket"].strip()
+                or (
+                    k in {"security", "capacity", "support", "recovery"}
+                    and (
+                        not record["reviewer"].strip()
+                        or record["reviewer"].strip().casefold()
+                        == record["owner"].strip().casefold()
+                    )
+                )
                 or not dt.date.fromisoformat(record["verified"])
                 <= now
                 < dt.date.fromisoformat(record["expires"])
@@ -151,7 +159,113 @@ def sam():
         raise ValueError()
 
 
-def check(folder, online):
+def merchant():
+    auth = (os.environ["STRIPE_KEY"], "")
+    base = "https://api.stripe.com/v1/"
+    account = get(base + "account", auth=auth)
+    if account["charges_enabled"] is not True or account["payouts_enabled"] is not True:
+        raise ValueError()
+    target = os.environ["PUBLIC_URL"].rstrip("/") + "/events/stripe"
+    events = {
+        "invoice.paid",
+        "invoice.payment_failed",
+        "customer.subscription.deleted",
+        "checkout.session.completed",
+        "checkout.session.expired",
+    }
+    params = {"limit": 100}
+    for _ in range(10):
+        page = get(base + "webhook_endpoints", auth=auth, params=params)
+        for item in page["data"]:
+            if (
+                item["url"] == target
+                and item["livemode"] is True
+                and item["status"] == "enabled"
+                and (
+                    "*" in item["enabled_events"]
+                    or events.issubset(item["enabled_events"])
+                )
+            ):
+                return
+        if not page["has_more"]:
+            break
+        params["starting_after"] = page["data"][-1]["id"]
+    raise ValueError()
+
+
+def paid_invoice():
+    import psycopg, uuid
+
+    tenant = os.environ["AUTOMATION_TENANT"]
+    with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as c:
+        c.read_only = True
+        invoice, amount, customer, subscription = c.execute(
+            """SELECT r.invoice,r.cents,c.customer,c.subscription FROM receipts r JOIN contracts c ON c.ref=r.ref
+            WHERE c.tenant=%s AND r.kind='invoice.paid' AND c.status='paid' ORDER BY r.created DESC LIMIT 1""",
+            (tenant,),
+        ).fetchone()
+        if not re.fullmatch("in_[A-Za-z0-9]+", invoice) or amount <= 0:
+            raise ValueError()
+        journal = uuid.uuid5(uuid.NAMESPACE_URL, "govwiniq/stripe/" + invoice).hex
+        if not c.execute(
+            "SELECT 1 FROM journals WHERE tenant=%s AND id=%s AND debit='Processor' AND credit='Subscriptions' AND cents=%s",
+            (tenant, journal, amount),
+        ).fetchone():
+            raise ValueError()
+    p = get(
+        "https://api.stripe.com/v1/invoices/" + invoice,
+        auth=(os.environ["STRIPE_KEY"], ""),
+    )
+    sub = ((p.get("parent") or {}).get("subscription_details") or {}).get(
+        "subscription"
+    ) or p.get("subscription")
+    if not (
+        p["id"] == invoice
+        and p["livemode"] is True
+        and p["status"] == "paid"
+        and not p.get("paid_out_of_band")
+        and p["currency"] == "usd"
+        and p["amount_paid"] == amount
+        and customer
+        and customer == p["customer"]
+        and subscription
+        and subscription == sub
+    ):
+        raise ValueError()
+
+
+def crm_read():
+    import crm_sync
+
+    sources = crm_sync.config(os.environ["CRM_TENANT"])
+    providers = set(sources) & {"Salesforce", "Dynamics"}
+    if not providers or "Microsoft" not in sources:
+        raise ValueError()
+    for provider in sorted(providers):
+        if not crm_sync.contacts(provider, {}):
+            raise ValueError()
+    if not crm_sync.library({})["files"]:
+        raise ValueError()
+
+
+def international():
+    import discovery as market
+
+    for k in ["uk"] + (["global_ocds"] if os.getenv("GLOBAL_OCDS_URL") else []):
+        if not market.enabled(k, os.environ.get("GLOBAL_OCDS_TENANT")) or not list(
+            market.international(k, dt.datetime.now(dt.timezone.utc).date())
+        ):
+            raise ValueError()
+
+
+def outcomes():
+    import calibration
+
+    if not calibration.evaluate(os.environ["OUTCOMES_CSV"])["eligible"]:
+        raise ValueError()
+
+
+def check(folder, online, probe_models=False):
     e = os.environ
     errors = preflight.inspect(e, billing.PLANS)
     for k, v in dict(
@@ -170,6 +284,9 @@ def check(folder, online):
         *integrations.FLAGS.values(),
         "AUTOMATION_TENANT",
         "SAM_API_KEY",
+        "SAM_ENTITY_API_KEY",
+        "CRM_TENANT",
+        "OUTCOMES_CSV",
         "NG_OCDS_TENANT",
         "NG_OCDS_URL",
     ]:
@@ -189,11 +306,32 @@ def check(folder, online):
     except (KeyError, TypeError, ValueError, OSError):
         errors.append("Acceptance manifest unavailable")
     if online and config_ok:
-        for test in [prices, discovery, runtime, mirror, sam, nigeria]:
+        for test in [
+            prices,
+            merchant,
+            paid_invoice,
+            discovery,
+            runtime,
+            mirror,
+            sam,
+            nigeria,
+            international,
+            crm_read,
+            outcomes,
+        ]:
             try:
                 test()
             except Exception:
                 errors.append(test.__name__ + " verification failed")
+        if probe_models:
+            for provider in models.NAMES:
+                try:
+                    if models.probe(provider)["validated"] is not True:
+                        raise ValueError()
+                except Exception:
+                    errors.append(provider + " inference failed")
+        else:
+            errors.append("Synthetic inference requires --models")
     else:
         errors.append("Live checks incomplete")
     return errors
@@ -203,8 +341,13 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("folder")
     a.add_argument("--online", action="store_true")
+    a.add_argument(
+        "--models",
+        action="store_true",
+        help="Allow potentially billable synthetic inference on both routes",
+    )
     args = a.parse_args()
-    errors = check(args.folder, args.online)
+    errors = check(args.folder, args.online, args.models)
     print(
         json.dumps(
             dict(

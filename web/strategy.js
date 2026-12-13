@@ -435,7 +435,7 @@ async function strategyPage(r, tab = "Review panel") {
           ]
             .map(([k, title, type]) => input(k, title, "", type, true))
             .join("") +
-          '<label>Currency<select name="currency"><option>USD</option><option>NGN</option></select></label></div><button>Save published award</button></form></details>'
+          '<label>Currency<select name="currency">'+bidCurrencies.map(c=>'<option '+(r.currency===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label></div><button>Save published award</button></form></details>'
         : "") +
       competitors +
       Object.entries(a.awards)

@@ -21,6 +21,7 @@ class Commission(unittest.TestCase):
                 status="accepted",
                 ticket="42",
                 owner="fixture",
+                reviewer="second",
                 verified="2026-01-01",
                 expires="2026-02-01",
                 sha256=hashlib.sha256(b"fixture").hexdigest(),

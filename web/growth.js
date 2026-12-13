@@ -557,7 +557,7 @@ async function teamRooms(content, refresh) {
        p,
        i,
      ) => `<details data-peer="${i}"><summary>${esc(p.name)} · ${p.check ? "Checked through " + esc(p.check.expires) : "Review needed"}</summary>
- ${p.check ? "<p>" + esc(p.check.evidence) + "</p>" + action("revoke", "Revoke verification") : '<form data-op="verify">' + '<label>Private verification reference<input name="evidenceRef" required></label><label>Valid through<input name="expires" type="date" required></label>' + consent("I checked this partner and found no disqualifying issue.") + "<button>Record review</button></form>"}
+ ${p.check ? "<p>" + esc(p.check.evidence) + "</p>" + action("revoke", "Revoke verification") : '<form data-op="verify">' + '<label>Optional SAM lookup · valid for up to seven calendar days<input name="uei" pattern="[a-zA-Z0-9]{12}" placeholder="12-character UEI"></label><label>Private verification reference<input name="evidenceRef" required></label><label>Valid through<input name="expires" type="date" required></label>' + consent("I checked credentials and conflicts, found no disqualifying issue and authorize SAM lookup if I entered a UEI.") + "<button>Record review</button></form>"}
  ${p.check && data.listed && !data.rooms.some((x) => x.peer === p.id) ? '<form data-op="invite">' + '<label>Shared project title<input name="title" required></label>' + consent("Share this title with the selected partner.") + "<button>Invite partner</button></form>" : ""}</details>`,
    )
    .join("")}

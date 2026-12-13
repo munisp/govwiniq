@@ -67,6 +67,8 @@ GUIDES = {
     ),
 }
 for key, name in {
+    "uk": "UK Find a Tender",
+    "global_ocds": "International OCDS publisher",
     "plans": "Development finance forecasts",
     "early": "US procurement forecasts",
     "regional": "African national portals",

@@ -1,0 +1,12 @@
+# Requires APISIX v2 CRDs, Dapr operator/injector, runtime and Kafka secrets.
+outbox: true
+dapr: true
+apisixRoute: true
+scheduler: temporal
+consumer: true
+production: true
+advisor: true
+modelSecret: govwiniq-model-keys
+interviewSecret: govwiniq-interview-keys
+fluvioConfigSecret: govwiniq-fluvio
+# Supply qwenURL, ergoURL, qwenTenants, ergoTenants in the site values file.

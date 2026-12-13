@@ -198,7 +198,7 @@ async function relationships(
           "Estimated contract value",
           edit ? (x.amount / 100).toFixed(2) : "",
         ) +
-        list("currency", "Currency", ["USD", "NGN"], x.currency) +
+        list("currency", "Currency", bidCurrencies, x.currency) +
         field("expected", "Expected close", x.expected, "date") +
         (!edit
           ? list("stage", "Stage", Object.keys(data.stages).slice(0, -2))

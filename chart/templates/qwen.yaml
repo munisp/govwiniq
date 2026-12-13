@@ -1,7 +1,7 @@
 {{- $v := .Values.localQwen }}
 {{- if $v.enabled }}
-{{- if not (and .Values.advisor .Values.qwenTenants .Values.modelSecret $v.claim $v.tlsSecret $v.caConfig) }}
-{{- fail "Set advisor, qwenTenants, modelSecret, model volume, certificate and CA for local Qwen" }}
+{{- if not (and .Values.advisor .Values.qwenTenants .Values.modelSecret .Values.interviewSecret $v.claim $v.tlsSecret $v.caConfig) }}
+{{- fail "Set advisor, qwenTenants, modelSecret, interviewSecret, model volume, certificate and CA for local Qwen" }}
 {{- end }}
 {{- if or (lt (int $v.gpus) 1) (not (regexMatch "^.+@sha256:[0-9a-f]{64}$" $v.image)) }}
 {{- fail "Select GPUs and a verified vLLM image pinned by digest" }}
@@ -88,5 +88,6 @@ spec:
   ingress:
     - from:
         - podSelector: {matchLabels: {app: govwiniq, role: advisor}}
+        - podSelector: {matchLabels: {app: govwiniq, role: api}}
       ports: [{protocol: TCP, port: 8443}]
 {{- end }}
