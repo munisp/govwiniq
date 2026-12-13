@@ -74,6 +74,20 @@ class Services(unittest.TestCase):
             content_type="application/json",
         )
 
+    def test_payment_replication(self):
+        event = self.event()
+        with patch.dict(os.environ, TB_ADDRESSES="fixture"):
+            self.assertEqual(self.deliver(event).status_code, 200)
+            self.assertEqual(self.deliver(event).json["result"], "duplicate")
+        with main.db() as q:
+            self.assertEqual(
+                q(
+                    "SELECT debit,credit,cents,state FROM journals j JOIN fanout f ON j.id=f.source AND j.tenant=f.tenant WHERE j.tenant=? AND f.dest='tigerbeetle'",
+                    (self.tenant,),
+                ).fetchall(),
+                [("Processor", "Subscriptions", 19900, "queued")],
+            )
+
     def test_duplicate_and_cancellation(self):
         event = self.event()
         self.assertEqual(self.deliver(event).status_code, 200)

@@ -1,28 +1,18 @@
 # GovWinIQ
 
-**Version 0.2.0 • staging candidate**
+**Version 0.3.0 • independent synthetic staging release**
 
-## Subscriber pilot
+Start with [Capture workflow and deployment](docs/PRODUCTION.md). This guide supersedes the 0.2 release instructions. The working name needs clearance before commercialization.
 
-Use illustrated monthly USD prices of $199 Starter, $499 Professional and $1,999 Enterprise. Offer a test workspace through Keycloak with a tenant mapped to the subscriber. Daily watch accepts one SAM.gov title query per tenant or off. It reads up to 50 notices from the last 14 days per run with SAM_API_KEY. USAspending reads one page of up to 25 award hits and adds watch records. An award end date does not establish the option or recompete date. Check original notices, eligibility and amendments manually. Do not enter proprietary material as public API search terms.
+With Python 3.12 in an isolated environment install the dependencies and run the synthetic capture exercise.
 
-For offline extraction install PyMuPDF and Tesseract with English language data in an isolated environment. Run python extract.py solicitation.pdf > candidates.txt. Review each candidate against the original before pasting into New version. OCR is heuristic. Verify third-party licensing before distributing the optional extractor with a hosted commercial offering.
+```sh
+python -m pip install -r requirements.txt -r optional.txt
+python pilot.py example.zip
+DB=training.db python main.py
+```
 
-The reviewer must be different from response authors. No government submission or award is automated. Readiness measures accepted evidence and capability overlap. Test disqualification rate, author time and adjudicated win rate among comparable opportunities before claiming any improvement. References are https://open.gsa.gov/api/get-opportunities-public-api/ and https://api.usaspending.gov/docs/intro-tutorial .
-
-Start with [the release and verification guide](docs/OPERATIONS.md). The desktop walkthrough uses synthetic records, a local database and simulated permissions. The deployed configuration requires a separate identity realm, service credentials, payment environment and Kubernetes target. The source and Git bundle contain no configured remote.
-
-
-
-A capture and proposal workspace for one subscriber organization per tenant. The working name needs trademark review before marketing.
-
-## Walkthrough
-
-1. Set capabilities and add verified past performance and potential teaming partners. Track incumbent and option end dates in the profile directory. These are reminders based on operator entries, not predictions of a new procurement.
-2. Add a pursuit with one requirement per line. To retrieve a page of up to 50 recent notices, set SAM_API_KEY on the backend and search a title. Imported notices need a full version pasted via New version before review. Check the source notice, attachments, cutoff time, timezone, Q&A and every amendment. Dates here have day precision only.
-3. Document eligibility, then map Sections L and M or their equivalents to individually numbered rows. Include mandatory forms and delivery instructions. Each row needs an owner, proposed response, reference and review. New versions reset row approvals and eligibility. Review retained labor assumptions separately.
-4. The local TF-IDF coach retrieves relevant project and partner text and flags missing terms and unquantified claims. Verify every suggested source. The readiness indicator awards up to 80 points for accepted rows and 20 for matching the subscriber’s comma-separated capabilities. A blocked bid can have a high score. It cannot pass final review without eligibility, pricing and all accepted rows.
-5. Enter loaded rates and hours. The labor subtotal excludes nonlabor items and does not establish price competitiveness. Have a reviewer check the actual price volume and amendments. Export the worksheet and record a separate external submission receipt or no-bid decision. Record win or loss and feedback after award.
+Open [the GovWinIQ workspace](http://127.0.0.1:8112). The separate packet contains confidential working papers and a draft. Review all content before external use. For the Go and Rust build run make build. For verification run python -m unittest -q and follow the integration instructions in the guide.
 
 ## Measure improvement
 

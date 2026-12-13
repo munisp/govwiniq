@@ -1,4 +1,4 @@
-image: "registry.example.invalid/govwiniq:v0.2.0"
+image: "registry.example.invalid/govwiniq:v0.3.0"
 runtimeSecret: govwiniq-runtime
 hostname: govwiniq.example.invalid
 tlsSecret: govwiniq-tls
@@ -7,3 +7,7 @@ minReplicas: 2
 maxReplicas: 8
 dapr: false
 scheduler: temporal
+outbox: false
+apisixRoute: false
+daprKafkaSecret: govwiniq-kafka
+consumer: false

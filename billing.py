@@ -1,16 +1,12 @@
-"""Hosted recurring billing. No card numbers or clinical data enter checkout metadata."""
+"""Hosted recurring billing. Only the order reference enters checkout metadata."""
 
 import os, json, time, uuid, datetime as dt
 import requests, stripe
 from flask import request, abort
 import domain as d
 
-CARE = d.slug == "carebridge-africa"
-PLANS = {
-    "carebridge-africa": d.fees if CARE else {},
-    "govwiniq": {"Starter": 19900, "Professional": 49900, "Enterprise": 199900},
-    "medops-global": {"Practice": 1000000, "Group": 2500000, "Enterprise": 5000000},
-}[d.slug]
+CARE = False
+PLANS = {"Starter": 19900, "Professional": 49900, "Enterprise": 199900}
 
 
 def init(q):
@@ -61,16 +57,6 @@ def account(q, tenant):
 def reserve(q, tenant, subject, plan, now):
     if plan not in PLANS:
         abort(400)
-    if CARE:
-        row = q("SELECT body FROM spaces WHERE tenant=?", (tenant,)).fetchone()
-        if not row or not any(
-            r["id"] == subject
-            and r["state"] in ["Payment due", "Renewal due"]
-            and r["plan"] == plan
-            and r.get("consent")
-            for r in json.loads(row[0])["items"]
-        ):
-            abort(409)
     ref = uuid.uuid4().hex
     q(
         "INSERT INTO contracts(ref,tenant,subject,plan,status,updated) VALUES(?,?,?,?,'pending',?) ON CONFLICT(tenant,subject) DO NOTHING",
@@ -170,6 +156,15 @@ def consume(q, e, lock):
         status = "expired"
     elif kind == "checkout.session.completed" and status == "pending":
         status = "awaiting payment"
+    if inv:
+        import integrations
+
+        journal = uuid.uuid5(uuid.NAMESPACE_URL, "govwiniq/stripe/" + inv).hex
+        q(
+            "INSERT INTO journals VALUES(?,?,?,?,?)",
+            (journal, tenant, "Processor", "Subscriptions", amount),
+        )
+        integrations.stage(q, tenant, journal, 0, True)
     q(
         "INSERT INTO receipts VALUES(?,?,?,?,?,?)",
         (e["id"], ref, inv, kind, amount, created),
@@ -179,40 +174,6 @@ def consume(q, e, lock):
         (customer or cust, sid or sub, status, until, max(created, stamp), ref),
     )
     return "recorded"
-
-
-def reconcile(q, s, tenant, today):
-    if not CARE:
-        return False
-    changed = False
-    for subject, status, end, ref in q(
-        "SELECT subject,status,until_at,ref FROM contracts WHERE tenant=?", (tenant,)
-    ).fetchall():
-        r = next((x for x in s["items"] if x["id"] == subject), None)
-        if not r or r["state"] == "Cancelled":
-            continue
-        if status == "cancelled":
-            d.apply(
-                s, "cancel", dict(id=subject, reason="Processor cancellation"), today
-            )
-            changed = True
-        elif (
-            status in ("paid", "past_due")
-            and end > time.time()
-            and r.get("consent")
-            and end > r.get("processor_end", 0)
-        ):
-            key = ref + "-" + str(end)
-            if r["state"] == "Active":
-                r["state"] = "Renewal due"
-            if r["state"] in ["Payment due", "Renewal due"]:
-                d.apply(s, "settle", dict(id=subject, ref=key), today)
-                r.update(
-                    processor_end=end,
-                    renew=str(dt.datetime.fromtimestamp(end, dt.timezone.utc).date()),
-                )
-                changed = True
-    return changed
 
 
 def install(app, db, identity, dsn):
@@ -232,7 +193,7 @@ def install(app, db, identity, dsn):
         if not request.is_json or not os.getenv("STRIPE_KEY"):
             abort(409)
         p = request.json
-        subject = p.get("subject") if CARE else "org"
+        subject = "org"
         origin = os.environ["PUBLIC_URL"].rstrip("/")
         try:
             if p.get("portal"):

@@ -1,4 +1,4 @@
-import requests
+import requests, capture
 from domain import apply
 
 
@@ -7,17 +7,42 @@ def tasks(s, t):
         if r["state"] in ("Won", "Lost", "No bid", "Submitted"):
             continue
         gaps = [x["body"][:300] for x in r["req"] if not x.get("approved")]
+        stats = capture.summary(r, t)
         action = (
-            "Resolve eligibility and check the set-aside."
-            if r["eligibility"] != "Eligible"
+            stats["issues"][0]
+            if stats["issues"]
             else (
-                "Assign evidence owners for outstanding requirements."
-                if gaps
-                else "Check complete price volume, signed amendments and submission time."
+                "Record the receipt after external delivery."
+                if r["state"] == "Reviewed"
+                else "Request final review."
             )
         )
+        if r.get("plan") and stats["hours_left"] < 72:
+            yield r["id"], "Deadline", dict(
+                next="Check the cutoff and alert the capture lead.",
+                cutoff=r["plan"]["cutoff"],
+                severity=(
+                    "past"
+                    if stats["hours_left"] < 0
+                    else "today" if stats["hours_left"] < 24 else "soon"
+                ),
+            )
+        if stats["weak"]:
+            yield r["id"], "Red team", dict(
+                next="Review weak factors and address the evaluator's objections.",
+                rows=stats["weak"],
+            )
+        if r.get("changes") and not r.get("plan"):
+            yield r["id"], "Amendment", dict(
+                next="Check new and removed requirements before replacing the capture plan.",
+                version=len(r["versions"]),
+                added=len(r["changes"]["added"]),
+                removed=len(r["changes"]["removed"]),
+            )
         yield r["id"], "Capture review", dict(
             eligibility=r["eligibility"],
+            version=len(r["versions"]),
+            rated=stats["rated"],
             alert=r["alert"],
             gaps=gaps[:10],
             count=len(gaps),

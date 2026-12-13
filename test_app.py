@@ -62,6 +62,25 @@ class Workflow(unittest.TestCase):
         for i in ["1", "2", "3"]:
             self.act("evidence", number=i, owner="J", response="draft", proof="p")
             self.act("review", number=i, verdict="Accept", feedback="yes")
+            self.act(
+                "evaluate",
+                number=i,
+                factor="Approach",
+                weight="20",
+                quality="4",
+                rationale="Supported",
+            )
+        self.act(
+            "plan",
+            lead="PM",
+            cutoff=self.r["due"] + "T16:00-04:00",
+            channel="portal",
+            reference="L1",
+            strategy="Coverage",
+            offer="8000",
+            other="300",
+            pursuit="200",
+        )
         self.act("sign", review="reviewed")
         self.act("decision", choice="Submitted", reason="ref")
         self.act("outcome", result="Won", lessons="a")

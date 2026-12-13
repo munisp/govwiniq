@@ -16,3 +16,9 @@ jobs:
       - run: pip install -r requirements.txt -r optional.txt
       - run: make build test lake
       - run: docker build -t govwiniq:ci .
+      - uses: azure/setup-helm@v4
+        with: {version: v3.17.3}
+      - run: helm lint chart && helm lint chart -f deploy/staging.yaml
+      - run: python broker_check.py && python pilot.py
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python browser_check.py

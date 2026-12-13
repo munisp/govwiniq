@@ -16,11 +16,14 @@ async function sync(fields){
  if(res.status===401&&!fields){location.assign('/login');return}
  if(res.status===402)throw Error('An active subscription is required. Open Billing.');if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'Request failed • '+res.status)
  state=await res.json()
+ $('servicesBtn').hidden=!state.admin
+ if(fields&&action==='new'){selected=state.history[0]?.ref;$('search').value=''}
  $('mode').textContent=state.demo?'Sandbox  /  Synthetic records only':'Workspace';$('logout').hidden=state.demo
  $('stats').innerHTML=state.metrics.map(([k,v])=>'<article>'+esc(k)+'<strong>'+esc(v)+'</strong></article>').join('')
  $('filter').innerHTML=['All statuses',...new Set(state.rows.map(r=>r.status))].map(s=>'<option>'+esc(s)+'</option>').join('')
  render()
 }
+const usd=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100)
 function render(){
  let rows=state.rows.filter(r=>(!$('filter').selectedIndex||r.status===$('filter').value)&&[r.title,r.subtitle,r.meta,r.status].join(' ').toLowerCase().includes($('search').value.toLowerCase()))
  let r=rows.find(x=>x.id===selected)||rows[0]
@@ -28,6 +31,15 @@ function render(){
  $('count').textContent=cfg.list+'  /  '+rows.length
  $('rows').innerHTML=rows.map(x=>'<button class="row '+(x.id===selected?'active':'')+'" data-id="'+x.id+'"><span>'+esc(x.title)+'<em>'+esc(x.subtitle)+'</em></span><mark class="'+(x.urgent?'hot':'')+'">'+esc(x.status)+'</mark><span>'+esc(x.value)+'<em>'+esc(x.meta)+'</em></span></button>').join('')||'<p class="empty">No records match.</p>'
  $('panel').innerHTML=r?'<label>'+esc(r.status)+'</label><h2>'+esc(r.title)+'</h2><pre>'+esc(r.detail)+'</pre><div class="actions">'+buttons(r.actions)+'</div><details open><summary>'+cfg.report+'</summary><pre>'+esc(r.report)+'</pre><button id="save">Download worksheet</button></details>':'Select or add a record.'
+ if(r){
+   const c=r.capture,p=c.plan,active=r.actions.includes("sign")
+   const plan=p.cutoff?'<strong>'+esc(p.lead)+'</strong> · '+esc(p.cutoff)+'<p>'+esc(p.channel)+' · '+esc(p.reference)+'</p><p>'+esc(p.strategy)+'</p><div class="numbers"><span>Offer<b>'+usd(p.offer)+'</b></span><span>Delivery<b>'+usd(c.delivery)+'</b></span><span>Contribution<b>'+usd(c.contribution)+'</b></span></div><p>Break-even win rate · '+(c.break_even==null?'No positive contribution':esc(c.break_even)+'%')+' based on '+usd(p.pursuit)+' bid cost</p>':''
+   const changes=r.changes?'<details><summary>Amendment comparison · '+r.changes.unchanged+' unchanged</summary><pre>'+esc([...r.changes.added.map(x=>'+ '+x),...r.changes.removed.map(x=>'− '+x)].join('\n'))+'</pre></details>':''
+   const notice=r.notice_info?'<details><summary>SAM.gov notice fields</summary><pre>'+esc(JSON.stringify(r.notice_info,null,2))+'</pre></details>':''
+   const rows=r.matrix.map((x,i)=>'<section class="criterion"><label>ROW '+(i+1)+' · '+(x.approved?'ACCEPTED':x.response?'DRAFT':'OPEN')+'</label><p>'+esc(x.body)+'</p><small>'+esc(x.owner||'Unassigned')+'</small>'+(x.evaluation?'<pre>'+esc(x.evaluation.factor)+' · '+x.evaluation.quality+'/5 · weight '+x.evaluation.weight+'\n'+esc(x.evaluation.rationale)+'</pre>':'')+(active?'<button data-num="'+(i+1)+'" data-act="'+(!x.response?'evidence':!x.approved?'review':'evaluate')+'">'+(!x.response?'Write':!x.approved?'Review':'Rate')+'</button>':'')+'</section>').join('')
+   const checklist=active?(c.issues.length?'<ol>'+c.issues.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>':r.digest?'<a class="packet" href="/packet/'+r.id+'?digest='+r.digest+'">Download internal review ZIP</a><p>Contains confidential pricing and reviewer notes. Separate the Word draft before sharing.</p>':'<p>Ready for final review</p>'):''
+   $('panel').querySelector('.actions').insertAdjacentHTML('beforebegin','<div class="brief">'+plan+'<label>RESPONSE QUALITY · '+(c.quality??'—')+' / 100 · '+c.rated+' OF '+r.matrix.length+' RATED</label>'+checklist+'</div>'+changes+notice+'<details><summary>Evaluation by requirement</summary>'+rows+'</details>')
+ }
  if(state.directory)$('panel').innerHTML+='<details><summary>Profile & library</summary><pre>'+esc(state.profile)+'\n'+esc(state.directory.map(x=>[x.name,x.skills,x.proof].join(' • ')).join('\n'))+'</pre></details>'
  if(r&&state.demo===false&&!state.portal)$('panel').insertAdjacentHTML('beforeend','<p>Assignment ID • '+esc(r.id)+'</p>')
  if(r)$('save').onclick=()=>download(r.id+'.txt',r.report)
@@ -49,7 +61,31 @@ $('cancel').onclick=()=>modal.close()
 document.onclick=e=>{
  let b=e.target.closest('button');if(!b)return
  if(b.dataset.id){selected=b.dataset.id;render();if(innerWidth<900)$('panel').scrollIntoView()}
- if(b.dataset.act)show(b.dataset.act)
+ if(b.dataset.act){
+  show(b.dataset.act)
+  if(b.dataset.num)form.elements.namedItem("number").value=b.dataset.num
+  if(["evidence","review","evaluate"].includes(action)){
+   const record=state.rows.find(x=>x.id===selected)
+   const num=form.elements.namedItem("number")
+   const context=node("pre","Enter a requirement number to view the source.")
+   num.closest("label").after(context)
+   const update=()=>{
+    const x=record.matrix[Number(num.value)-1]
+    context.textContent=x?[x.body,x.response,x.proof,x.feedback,x.evaluation?.rationale].filter(Boolean).join("\n"):"Enter a valid requirement number."
+    if(action==="evidence")for(const key of ["owner","proof","response"])form.elements.namedItem(key).value=x?.[key]||""
+   }
+   num.oninput=update
+   if(num.value)update()
+  }
+  if(action==="watch")form.elements.namedItem("query").value=state.watch_query
+  if(action==="plan"){
+   const r=state.rows.find(x=>x.id===selected)
+   for(const [k,v] of Object.entries(r.capture.plan)){
+    form.elements.namedItem(k).value=['offer','other','pursuit'].includes(k)?v/100:v
+   }
+   if(!r.capture.plan.cutoff)form.elements.namedItem('cutoff').value=r.meta+'T'
+  }
+ }
 }
 $('home').onclick=()=>location.reload()
 $('events').onclick=()=>{$('panel').innerHTML='<h2>Activity</h2>'+state.history.map(e=>'<pre>'+esc([e.at,e.actor,e.action,e.ref].join(' • '))+'</pre>').join('');$('panel').scrollIntoView()}
@@ -60,7 +96,7 @@ sync().catch(e=>$('mode').textContent=e.message)
 async function call(path,data){
  const res=await fetch(path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined})
  if(res.status===401){location.assign('/login');throw Error('Sign in again')}
- if(!res.ok)throw Error(res.status===403?'This role lacks access.':res.status===409?'Check current membership, consent or billing status.':'Service unavailable. Check configuration.')
+ if(!res.ok)throw Error(res.status===403?'This role lacks access.':res.status===409?'Check the record and refresh before retrying.':'Service unavailable. Check configuration.')
  return res.json()
 }
 function showPanel(html){
@@ -96,4 +132,52 @@ $('plans').onclick=async()=>{
    catch(e){showPanel(esc(e.message))}
   })
  }catch(e){showPanel(esc(e.message))}
+}
+$('portfolio').onclick=()=>{
+ const p=state.portfolio
+ showPanel('<details><summary>Daily search history</summary><div id="searches"></div></details><label>ACTIVE PIPELINE</label><h2>'+usd(p.offer_total)+'</h2><p>Sum of planned offers. Excludes submitted and closed bids.</p>'+p.queue.map(x=>'<button class="task" data-id="'+esc(x.id)+'"><label>'+esc(x.due)+' · '+esc(x.lead)+'</label><strong>'+esc(x.name)+'</strong>'+esc(x.action)+'</button>').join('')+'<h2>Agency outcomes</h2>'+Object.entries(p.agencies).map(([name,x])=>'<section class="criterion"><strong>'+esc(name)+'</strong><p>'+x.Won+' won · '+x.Lost+' lost · '+x.Submitted+' awaiting result · '+x['No bid']+' declined</p>'+x.lessons.map(([n,l])=>'<pre>'+esc(n)+'\n'+esc(l)+'</pre>').join('')+'</section>').join(''))
+ const target=$("searches")
+ call("/searches").then(x=>{
+   target.append(node("p",x.enabled?"SAM.gov configured":"SAM.gov key required"))
+   for(const h of x.searches)target.append(node("p",h.day+" · "+h.keyword+" · "+h.state+" · "+h.hits+" returned · "+h.attempts+" attempts"))
+ }).catch(()=>target.append(node("p","Search history unavailable")))
+ document.querySelectorAll('.task').forEach(b=>b.onclick=()=>{$('filter').selectedIndex=0;$('search').value=''})
+}
+$('servicesBtn').onclick=()=>{showPanel('<h2>Integration health</h2><div id="services"></div>');loadStatus()}
+function node(tag,txt){const n=document.createElement(tag);n.textContent=txt??'';return n}
+async function loadStatus(){
+ const out=$("services")
+ out.replaceChildren(node("p","Checking delivery status…"))
+ try{
+ const res=await fetch("/integration-status",{cache:"no-store"})
+ if(!res.ok)throw Error()
+ const data=await res.json()
+ out.replaceChildren(node("p",data.enabled.length?"Enabled destinations • "+data.enabled.join(", "):"No outbound integration enabled."))
+ if(data.enabled.includes("redis"))out.append(node("p","Redis latest revision · "+(data.cached??"No current entry")+" / workspace "+state.rev))
+ for(const x of data.activity)out.append(node("p","Kafka · "+x.action+" · "+x.count+" observed · latest revision "+x.latest))
+ for(const w of data.warnings)out.append(node("strong",w),node("br"))
+ for(const [k,v] of Object.entries(data.heartbeats))out.append(node("p",k+" · last cycle "+new Date(v*1000).toLocaleString()))
+ for(const row of data.delivery)out.append(node("p",row.destination+" · "+row.state+" · "+row.count+" · "+new Date(row.latest_update*1000).toLocaleString()))
+ out.append(node("p","Journal entries without a TigerBeetle delivery record · "+data.untracked_journals))
+ for(const row of data.exceptions){
+  const wrapper=node("div")
+  wrapper.append(node("p",row.destination+" · "+row.error+" · "+row.source))
+  if(data.can_retry){
+   const ticket=node("input"),b=node("button","Retry this delivery")
+   ticket.placeholder="Incident ticket reference"
+   ticket.setAttribute("aria-label","Incident ticket reference")
+   b.onclick=async()=>{
+    if(!ticket.value.trim()){ticket.focus();return}
+    b.disabled=true
+    try{
+     const result=await fetch("/integration-retry",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({destination:row.destination,source:row.source,ticket:ticket.value})})
+     if(!result.ok)throw Error()
+     await loadStatus()
+    }catch{wrapper.append(node("p","Retry not confirmed. Refresh before acting."))}
+   }
+   wrapper.append(ticket,b)
+  }
+  out.append(wrapper)
+ }
+ }catch{out.replaceChildren(node("p","Status unavailable. Check your access and service health."))}
 }

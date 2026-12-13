@@ -1,7 +1,7 @@
 {{- $name := .Chart.Name }}
 {{- if not (has .Values.scheduler (list "temporal" "cron")) }}{{ fail "choose temporal or cron" }}{{ end }}
-{{- range $role := list "api" "worker" }}
-{{- if or (eq $role "api") (eq $.Values.scheduler "temporal") }}
+{{- range $role := list "api" "worker" "outbox" "consumer" }}
+{{- if and (or (ne $role "consumer") $.Values.consumer) (or (ne $role "worker") (eq $.Values.scheduler "temporal")) (or (ne $role "outbox") $.Values.outbox $.Values.dapr) }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -18,7 +18,7 @@ spec:
     metadata:
       labels: {app: {{ $name }}, role: {{ $role }}}
       annotations:
-        dapr.io/enabled: {{ $.Values.dapr | quote }}
+        dapr.io/enabled: {{ and $.Values.dapr (eq $role "outbox") | quote }}
         dapr.io/app-id: {{ $name }}-{{ $role }}
         {{- if eq $role "api" }}
         dapr.io/app-port: "8080"
@@ -47,7 +47,10 @@ spec:
             capabilities: {drop: ["ALL"]}
           envFrom: [{secretRef: {name: {{ $.Values.runtimeSecret }}}}]
           env:
+            - {name: KAFKA_CONSUMER, value: {{ ternary "1" "0" $.Values.consumer | quote }}}
             - {name: MODE, value: "deployed"}
+            - {name: SCHEDULER, value: {{ $.Values.scheduler | quote }}}
+            - {name: OUTBOX_MODE, value: {{ ternary "dedicated" "cycle" (or $.Values.outbox $.Values.dapr) | quote }}}
             - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
             {{- if $.Values.dapr }}
             - {name: DAPR_PORT, value: "3500"}
@@ -55,7 +58,9 @@ spec:
           resources:
             requests: {cpu: 250m, memory: 384Mi}
             limits: {cpu: "2", memory: 1536Mi}
-          volumeMounts: [{name: scratch, mountPath: /tmp}]
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+
           {{- if eq $role "api" }}
           ports: [{name: http, containerPort: 8080}]
           readinessProbe:
@@ -65,11 +70,16 @@ spec:
             httpGet: {path: /health, port: http}
             initialDelaySeconds: 25
             timeoutSeconds: 4
+          {{- else if eq $role "consumer" }}
+          command: ["python","stream.py"]
+          {{- else if eq $role "outbox" }}
+          command: ["python","integrations.py","serve"]
           {{- else }}
           command: ["python","worker.py","serve"]
           {{- end }}
-      volumes: [{name: scratch, emptyDir: {sizeLimit: 256Mi}}]
-{{- end }}
+      volumes:
+        - {name: scratch, emptyDir: {sizeLimit: 256Mi}}
+        {{- end }}
 {{- end }}
 ---
 apiVersion: v1
@@ -78,6 +88,7 @@ metadata: {name: {{ $name }}}
 spec:
   selector: {app: {{ $name }}, role: api}
   ports: [{name: http, port: 80, targetPort: http}]
+{{ if not .Values.apisixRoute }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -95,6 +106,7 @@ spec:
             pathType: Prefix
             backend:
               service: {name: {{ $name }}, port: {number: 80}}
+{{ end }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -149,7 +161,13 @@ spec:
             - name: cycle
               image: {{ .Values.image | quote }}
               command: ["python","main.py","sweep"]
-              env: [{name: MODE, value: deployed}]
+              env:
+                - {name: MODE, value: deployed}
+                - {name: SCHEDULER, value: cron}
+                - {name: OUTBOX_MODE, value: {{ ternary "dedicated" "cycle" (or .Values.outbox .Values.dapr) | quote }}}
+                {{- if .Values.dapr }}
+                - {name: DAPR_PORT, value: "3500"}
+                {{- end }}
               envFrom: [{secretRef: {name: {{ .Values.runtimeSecret }}}}]
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
               resources:

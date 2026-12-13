@@ -1,8 +1,9 @@
 from common import *
+import capture
 import re, urllib.request, urllib.parse, json
 
 slug = "govwiniq"
-admin = ["sign", "review", "decision", "outcome"]
+admin = ["evaluate", "sign", "review", "decision", "outcome"]
 
 
 def blank():
@@ -81,6 +82,15 @@ def tick(s, t):
             if days < 0
             else "Due within 72h • verify time" if days <= 3 else ""
         )
+        if capture.cutoff(r):
+            hours = capture.summary(r, t)["hours_left"]
+            alert = (
+                "Deadline passed"
+                if hours < 0
+                else f"Less than {hours+1} hours left" if hours < 72 else ""
+            )
+        if r["state"] in capture.CLOSED:
+            alert = ""
         if r.get("alert") != alert:
             r["alert"] = alert
             changed = True
@@ -99,11 +109,21 @@ def sam(p, t):
         offset=0,
     )
     try:
-        with urllib.request.urlopen(
-            "https://api.sam.gov/opportunities/v2/search?" + urllib.parse.urlencode(q),
-            timeout=15,
-        ) as f:
-            return json.load(f)["opportunitiesData"]
+        rows = []
+        for page in range(3):
+            q["offset"] = page
+            with urllib.request.urlopen(
+                "https://api.sam.gov/opportunities/v2/search?"
+                + urllib.parse.urlencode(q),
+                timeout=8,
+            ) as f:
+                data = json.load(f)
+            rows.extend(data["opportunitiesData"])
+            if len(data["opportunitiesData"]) < q["limit"] or len(rows) >= int(
+                data.get("totalRecords", len(rows))
+            ):
+                break
+        return rows
     except Exception:
         raise ValueError(
             "SAM.gov request failed. Check credential and quota."
@@ -123,22 +143,46 @@ def apply(s, a, p, t):
     elif a == "profile":
         s["capabilities"] = text(p, "skills", 2000)
     elif a == "watch":
-        s["saved_query"] = text(p, "query")
+        import watchlist
+
+        s["saved_query"] = "\n".join(watchlist.queries(text(p, "query", 800))) or "off"
     elif a == "sam":
         count = 0
         for v in (p["_notices"] if isinstance(p.get("_notices"), list) else sam(p, t)):
-            v["responseDeadLine"] = v.get("responseDeadLine") or v.get(
-                "reponseDeadLine"
+            if not isinstance(v, dict) or not v.get("noticeId") or not v.get("title"):
+                continue
+            deadline = v.get("responseDeadLine") or v.get("reponseDeadLine")
+            info = dict(
+                deadline=deadline,
+                naics=v.get("naicsCode"),
+                set_aside=v.get("typeOfSetAsideDescription"),
+                solicitation=v.get("solicitationNumber"),
+                active=v.get("active"),
+                title=v["title"],
+                links=v.get("resourceLinks") or [],
             )
-            if not v.get("responseDeadLine") or any(
-                x.get("notice", x["source"]) == v["noticeId"] for x in s["items"]
-            ):
+            previous = next(
+                (x for x in s["items"] if x.get("notice") == v["noticeId"]), None
+            )
+            if previous:
+                if (
+                    previous["state"] not in capture.CLOSED
+                    and previous.get("notice_info") != info
+                ):
+                    previous.update(
+                        notice_info=info,
+                        pending=True,
+                        state="Assess",
+                        eligibility="Unknown",
+                    )
+                    previous.pop("digest", None)
+                    count += 1
                 continue
             try:
-                due = dt.date.fromisoformat(v["responseDeadLine"][:10])
+                due = dt.date.fromisoformat(str(deadline)[:10])
             except ValueError:
                 continue
-            if due < t:
+            if due < t or str(info["active"]).lower() == "no":
                 continue
             apply(
                 s,
@@ -153,7 +197,7 @@ def apply(s, a, p, t):
                 ),
                 t,
             )
-            s["items"][-1].update(pending=True, notice=v["noticeId"])
+            s["items"][-1].update(pending=True, notice=v["noticeId"], notice_info=info)
             count += 1
         require(count, "No new dated notices found")
     elif a in ["library", "partner"]:
@@ -203,10 +247,28 @@ def apply(s, a, p, t):
             )
             r.update(state="Submitted", confirmation=text(p, "reason"))
             return
-        if a == "amend":
+        if a not in ("sign",):
+            for field in ("review", "digest", "signer"):
+                r.pop(field, None)
+        if a == "plan":
+            capture.plan(r, p, t)
+        elif a == "evaluate":
+            capture.evaluate(r, p)
+            r["req"][int(p["number"]) - 1]["evaluator"] = p.get("_actor", "local")
+        elif a == "amend":
             scope = lines(text(p, "scope", 180000))
             require(len(scope) <= 1500)
-            r["versions"].append(dict(req=r["req"], due=r["due"], source=r["source"]))
+            r["versions"].append(
+                dict(
+                    req=r["req"],
+                    due=r["due"],
+                    source=r["source"],
+                    plan=r.pop("plan", {}),
+                    rates=r["rates"],
+                )
+            )
+            r["changes"] = capture.compare(r["req"], scope)
+            r.update(authors=[], rates=[], basis="")
             r.update(
                 req=scope,
                 due=str(date(p, "due")),
@@ -234,16 +296,22 @@ def apply(s, a, p, t):
             i = int(text(p, "number"))
             require(1 <= i <= len(r["req"]) and not r["pending"])
             x = r["req"][i - 1]
+            x.pop("evaluation", None)
+            x.pop("evaluator", None)
             if a == "evidence":
+                for field in ("feedback", "reviewer"):
+                    x.pop(field, None)
                 x.update(
+                    author=p.get("_actor", "local"),
                     owner=text(p, "owner"),
                     proof=text(p, "proof", 3000),
                     response=text(p, "response", 6000),
                     approved=False,
                 )
             else:
-                require("response" in x)
+                require("response" in x and p["verdict"] in ("Accept", "Revise"))
                 x.update(
+                    reviewer=p.get("_actor", "local"),
                     approved=p["verdict"] == "Accept",
                     feedback=text(p, "feedback", 2000),
                 )
@@ -251,26 +319,29 @@ def apply(s, a, p, t):
         elif a == "sign":
             require(
                 gates(r, t),
-                "Check eligibility, price, source, dates and every requirement",
+                " • ".join(capture.summary(r, t)["issues"]),
             )
-            r.update(state="Reviewed", review=text(p, "review", 2000))
+            r.update(
+                state="Reviewed",
+                review=text(p, "review", 2000),
+                signer=p.get("_actor", "local"),
+            )
+            r["digest"] = capture.fingerprint(r)
         else:
             raise ValueError("Unknown action")
     tick(s, t)
 
 
 def gates(r, t):
-    return (
-        not r["pending"]
-        and r["eligibility"] == "Eligible"
-        and r["due"] >= str(t)
-        and bool(r["rates"])
-        and all(x.get("approved") for x in r["req"])
-    )
+    return not capture.summary(r, t)["issues"]
 
 
 def ready(r, t):
-    return gates(r, t) and r["state"] == "Reviewed"
+    return (
+        gates(r, t)
+        and r["state"] == "Reviewed"
+        and r.get("digest") == capture.fingerprint(r)
+    )
 
 
 def view(s, t):
@@ -298,6 +369,8 @@ def view(s, t):
                 if state == "Submitted"
                 else [
                     "qualify",
+                    "plan",
+                    "evaluate",
                     "amend",
                     "evidence",
                     "review",
@@ -322,11 +395,24 @@ def view(s, t):
             )
         )
         summary = f"{ok}/{n} reviewed • {r['eligibility']} • {r.get('basis','Check set-aside, vehicle and certifications')}\nMatched capabilities: {', '.join(skills) or 'None'}\nLabor subtotal {money(price)} • {len(r['versions'])} prior versions\n{r['alert']}"
+        stats = capture.summary(r, t)
         report = [
             r["name"],
             r["agency"],
             r["source"] + " • " + r["due"],
             summary,
+            "Internal evaluation • "
+            + str(stats["quality"] if stats["quality"] != None else "Pending")
+            + " • rated "
+            + str(stats["rated"])
+            + "/"
+            + str(n),
+            "Cutoff • " + stats["plan"].get("cutoff", "Verify time and timezone"),
+            (
+                "Internal blockers • " + (" / ".join(stats["issues"]) or "None")
+                if state not in capture.CLOSED
+                else "Disposition • " + state
+            ),
             "RESPONSE WORKSHEET • verify against original including amendments",
         ]
         for i, x in enumerate(r["req"], 1):
@@ -374,9 +460,14 @@ def view(s, t):
                 detail=summary,
                 report="\n".join(report),
                 matrix=r["req"],
+                capture=capture.summary(r, t),
+                changes=r.get("changes"),
+                notice_info=r.get("notice_info"),
+                digest=r.get("digest"),
             )
         )
     return dict(
+        portfolio=capture.dashboard(s, t),
         metrics=[
             ["Pursuits", len(rows)],
             ["Reviewed", sum(r["state"] == "Reviewed" for r in s["items"])],
@@ -384,6 +475,7 @@ def view(s, t):
             ["Win rate", f"{100*won/(won+lost):.0f}%" if won + lost else "—"],
         ],
         rows=sorted(rows, key=lambda r: -r["score"]),
+        watch_query=s.get("saved_query", "off"),
         profile=s["capabilities"] + " • Daily search: " + s.get("saved_query", "off"),
         directory=s["library"]
         + s["partners"]

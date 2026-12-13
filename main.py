@@ -3,7 +3,8 @@ from pathlib import Path
 from contextlib import contextmanager
 from flask import Flask, request, jsonify, send_from_directory, abort
 import domain as d
-import ops
+import ops, integrations, packet, capture, stream, watchlist
+from flask import send_file
 import access, billing, agents, specialist, requests
 
 app = Flask(__name__, static_folder=None)
@@ -50,6 +51,9 @@ with db() as q:
     q(
         "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, tenant TEXT, rev INTEGER, body TEXT, sent INTEGER DEFAULT 0)"
     )
+    integrations.init(q)
+    stream.init(q)
+    watchlist.init(q)
 
 
 @app.before_request
@@ -144,39 +148,38 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
             if rev is not None and rev != n:
                 raise ValueError("Another update arrived. Refresh and retry.")
             if action == "tick":
-                reconciled = billing.reconcile(q, s, tenant, today())
-                if not d.tick(s, today()) and not reconciled:
-                    agents.schedule(q, tenant, s, today())
+                if not d.tick(s, today()):
+                    if not issuer or billing.valid(q, tenant):
+                        agents.schedule(q, tenant, s, today())
                     return s, n
             else:
                 if action == "connector":
                     specialist.merge(s, p, p["_external"], today())
                 else:
                     if (
-                        issuer
-                        and d.slug == "carebridge-africa"
-                        and action in ("settle", "refund")
+                        action == "sam"
+                        and "_keyword" in p
+                        and (
+                            p["_keyword"]
+                            not in watchlist.queries(s.get("saved_query", ""))
+                            or (issuer and not billing.valid(q, tenant))
+                        )
                     ):
-                        abort(403)
-                    if (
-                        issuer
-                        and d.slug == "carebridge-africa"
-                        and action in ("request", "confirm", "complete")
-                        and not billing.valid(q, tenant, p["id"])
-                    ):
-                        abort(app.response_class("Payment required", status=402))
-                    if issuer and action in ["approve", "review", "sign"]:
+                        return s, n
+                    p = {**p, "_actor": actor}
+                    if issuer and action in ["evaluate", "review", "sign"]:
                         row = next(
                             (r for r in s["items"] if r["id"] == p.get("id")), {}
                         )
                         if actor in row.get("authors", []):
                             abort(403)
                     d.apply(s, action, p, today())
-                    if action in ["prepare", "evidence"]:
+                    if action in ["evidence"]:
                         row = next(r for r in s["items"] if r["id"] == p["id"])
                         if actor not in row.setdefault("authors", []):
                             row["authors"].append(actor)
-            agents.schedule(q, tenant, s, today())
+            if not issuer or billing.valid(q, tenant):
+                agents.schedule(q, tenant, s, today())
             n += 1
             event = dict(
                 id=uuid.uuid4().hex,
@@ -201,6 +204,7 @@ def change(tenant, actor, action=None, p=None, rev=None, key=None):
                 "INSERT INTO events(id,tenant,rev,body) VALUES(?,?,?,?)",
                 (event["id"], tenant, n, json.dumps(event)),
             )
+            integrations.stage(q, tenant, event["id"], n)
         return s, n
 
 
@@ -242,10 +246,15 @@ def api():
                 with db() as q:
                     if not billing.valid(q, tenant):
                         abort(app.response_class("Payment required", status=402))
+            if any(
+                k.startswith("_") or any(ord(c) < 32 and c not in "\t\r\n" for c in v)
+                for k, v in data["fields"].items()
+            ):
+                abort(400)
+            if data["action"] == "sam":
+                data["fields"]["_notices"] = d.sam(data["fields"], today())
             if data["action"] == "connector":
                 if "admin" not in roles:
-                    abort(403)
-                if d.slug != "govwiniq" and os.getenv("FHIR_TENANT") != tenant:
                     abort(403)
                 try:
                     data["fields"]["_external"] = specialist.fetch(data["fields"])
@@ -261,7 +270,11 @@ def api():
             ]
         s, n = change(tenant, actor, *args)
         return jsonify(
-            **display(s), rev=n, history=s.get("history", []), demo=not issuer
+            **display(s),
+            admin="admin" in roles,
+            rev=n,
+            history=s.get("history", []),
+            demo=not issuer,
         )
     except (KeyError, IndexError, TypeError, ValueError, OverflowError) as e:
         return (
@@ -272,18 +285,79 @@ def api():
 
 def display(s):
     out = d.view(s, today())
-    if billing.CARE:
-        for row in out["rows"]:
-            if issuer:
-                row["actions"] = [
-                    a for a in row["actions"] if a not in ("settle", "refund")
-                ]
-            member = next((r for r in s["items"] if r["id"] == row["id"]), None)
-            if member and member.get("booking") and member.get("slots"):
-                row["detail"] += "\nAvailable (verify before booking)\n" + "\n".join(
-                    member["slots"]
-                )
     return out
+
+
+@app.get("/searches")
+def search_activity():
+    tenant, _, _ = identity()
+    with db() as q:
+        return dict(
+            searches=watchlist.history(q, tenant),
+            enabled=bool(os.getenv("SAM_API_KEY")),
+        )
+
+
+@app.get("/packet/<subject>")
+def packet_download(subject):
+    tenant, actor, roles = identity()
+    if not set(roles) & {"operator", "admin"}:
+        abort(403)
+    with db() as q:
+        if os.getenv(
+            "REQUIRE_PAYMENT", "1" if issuer else "0"
+        ) == "1" and not billing.valid(q, tenant):
+            abort(402)
+        row = q("SELECT rev,body FROM spaces WHERE tenant=?", (tenant,)).fetchone()
+    if not row:
+        abort(404)
+    r = next((x for x in json.loads(row[1])["items"] if x["id"] == subject), None)
+    if not r:
+        abort(404)
+    if request.args.get("digest") != r.get("digest") or not d.ready(r, today()):
+        abort(409)
+    res = send_file(
+        packet.build(r, today(), row[0]),
+        mimetype="application/zip",
+        as_attachment=True,
+        download_name=f"internal-{subject}-{row[0]}.zip",
+    )
+    res.headers["Cache-Control"] = "private, no-store"
+    return res
+
+
+@app.get("/integration-status")
+def integration_status():
+    tenant, actor, roles = identity()
+    if "admin" not in roles:
+        abort(403)
+    cached = stream.cache_revision(tenant)
+    with db() as q:
+        return jsonify(
+            **integrations.status(q, tenant),
+            cached=cached,
+            activity=stream.activity(q, tenant),
+            can_retry=bool(issuer and "operations_reviewer" in roles),
+        )
+
+
+@app.post("/integration-retry")
+def integration_retry():
+    tenant, actor, roles = identity()
+    if not issuer or not {"admin", "operations_reviewer"} <= set(roles):
+        abort(403)
+    p = request.get_json()
+    if not isinstance(p, dict) or not all(
+        isinstance(p.get(k), str) and p[k].strip() and len(p[k]) <= 150
+        for k in ("destination", "source", "ticket")
+    ):
+        abort(400)
+    with db() as q:
+        if not integrations.retry(
+            q, tenant, p["destination"], p["source"], actor, p["ticket"]
+        ):
+            abort(409)
+    return {"queued": True}
 
 
 @app.get("/health")
@@ -302,32 +376,7 @@ def sweep():
         tenants = q("SELECT tenant FROM spaces").fetchall()
     for (tenant,) in tenants:
         state, _ = change(tenant, "scheduler", "tick", {})
-        if (
-            os.getenv("SAM_API_KEY")
-            and state.get("saved_query")
-            and state["saved_query"] != "off"
-        ):
-            key = "daily-" + str(today())
-            if key not in state.get("keys", []):
-                with db() as q:
-                    allowed = not issuer or billing.valid(q, tenant)
-                if allowed:
-                    try:
-                        notices = d.sam({"query": state["saved_query"]}, today())
-                        change(
-                            tenant, "scheduler", "sam", {"_notices": notices}, key=key
-                        )
-                    except ValueError as ex:
-                        if str(ex) == "No new dated notices found":
-                            change(
-                                tenant,
-                                "scheduler",
-                                "watch",
-                                {"query": state["saved_query"]},
-                                key=key,
-                            )
-                        else:
-                            app.logger.warning("Scheduled opportunity retrieval failed")
+        watchlist.run(db, tenant, state, today(), change, bool(issuer))
     agents.work(db, 5)
     ops.drain(db)
 
@@ -337,7 +386,8 @@ if __name__ == "__main__":
 
     if "sweep" in sys.argv:
         sweep()
-        if os.getenv("KAFKA"):
+        integrations.beat(db, "cron")
+        if integrations.targets() and os.getenv("OUTBOX_MODE") != "dedicated":
             from integrations import publish
 
             publish()
